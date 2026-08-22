@@ -46,7 +46,7 @@
 | Google 계정 + NotebookLM | 사건 기록·증거 저장/조회 (1차 소스) | 각자 계정으로 사건 노트북 생성. 로그인은 설치점검이 안내 |
 | ChatGPT 계정 + Codex CLI | 교차 모델 질의 (놓친 쟁점 탐지, 선택) | 무료 티어 가능. "모델 개선에 데이터 사용" 설정 끄기 |
 | 엘박스 계정 | 판례 2차 검색 (선택) | 계정별 로그인 기기 제한 있음 — 등록된 PC에서만 |
-| 법제처 Open API OC | korean-law MCP 식별자 (선택) | [open.law.go.kr](https://open.law.go.kr)에서 발급 후 환경변수 `LAW_OC` 설정 (미설정 시 공용 기본값) |
+| 법제처 Open API OC | korean-law MCP 식별자 (**필수**) | [open.law.go.kr](https://open.law.go.kr)에서 OPEN API 활용 신청 후, 승인된 이메일 아이디(@ 앞부분)를 환경변수 `LAW_OC`로 설정. 미설정 시 판례·법령 API 검색 불가 |
 
 ## 업데이트
 

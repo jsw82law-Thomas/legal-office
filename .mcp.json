@@ -5,7 +5,7 @@
       "command": "${NPX_PATH:-npx}",
       "args": ["-y", "korean-law-mcp@4.9.6"],
       "env": {
-        "LAW_OC": "${LAW_OC:-jsw82law}"
+        "LAW_OC": "${LAW_OC}"
       }
     },
     "kordoc": {

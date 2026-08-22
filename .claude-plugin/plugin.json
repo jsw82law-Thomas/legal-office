@@ -1,7 +1,7 @@
 {
   "name": "legal-office",
   "description": "법률 사건 서면 자동 작성 시스템 — 사무실 공용 플러그인 (스킬 16종·규칙·MCP 서버·알림 훅)",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "author": {
     "name": "jsw82law"
   },

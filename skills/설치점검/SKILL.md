@@ -66,9 +66,15 @@ codex --version
 Chrome 설치 확인. 검색 시 필요한 실행 명령을 미리 안내 (실행은 검색 시점에 해도 됨):
 `"C:\Program Files\Google\Chrome\Application\chrome.exe" --remote-debugging-port=9222 --user-data-dir="%USERPROFILE%\chrome-debug" --no-first-run --no-default-browser-check --remote-allow-origins=*`
 
-### 7. 법제처 Open API OC (선택)
-환경변수 `LAW_OC` 확인. 미설정이면 공용 기본값으로 동작함을 알리고,
-각자 [open.law.go.kr](https://open.law.go.kr)에서 발급 후 시스템 환경변수 `LAW_OC`로 설정할 것을 권장.
+### 7. 법제처 Open API OC (필수 — 미설정 시 korean-law 검색 불가)
+환경변수 `LAW_OC` 확인: `echo %LAW_OC%` (CMD) 또는 `$env:LAW_OC` (PowerShell).
+
+미설정이면 다음 절차를 안내한다 (공용·타인 OC 사용 금지 — 반드시 본인 명의 발급):
+1. [open.law.go.kr](https://open.law.go.kr) 회원가입 → OPEN API 활용 신청 (승인은 통상 즉시~수 시간).
+2. 승인된 이메일의 아이디 부분(@ 앞)이 OC 값이다.
+3. 시스템 환경변수 설정 (CMD 한 줄): `setx LAW_OC [본인아이디]`
+4. 환경변수는 새 프로세스부터 적용되므로 **Claude Code를 완전히 종료 후 재시작**해야 반영된다.
+5. 재시작 후 3번 항목의 korean-law 스모크 테스트로 검증.
 
 ### 8. 작업 폴더 구성 (마지막 단계)
 현재 폴더가 작업 폴더다. 다음을 구성한다:

@@ -1,0 +1,38 @@
+{
+  "mcpServers": {
+    "korean-law": {
+      "type": "stdio",
+      "command": "${NPX_PATH:-npx}",
+      "args": ["-y", "korean-law-mcp@4.9.6"],
+      "env": {
+        "LAW_OC": "${LAW_OC:-jsw82law}"
+      }
+    },
+    "kordoc": {
+      "type": "stdio",
+      "command": "${NPX_PATH:-npx}",
+      "args": ["-y", "kordoc", "mcp"]
+    },
+    "playwright": {
+      "type": "stdio",
+      "command": "${NPX_PATH:-npx}",
+      "args": [
+        "-y",
+        "@playwright/mcp@latest",
+        "--cdp-endpoint",
+        "http://127.0.0.1:9222"
+      ],
+      "env": {}
+    },
+    "notebooklm": {
+      "type": "stdio",
+      "command": "${PYTHON_PATH:-py}",
+      "args": [
+        "${CLAUDE_PLUGIN_ROOT}/servers/notebooklm/server.py"
+      ],
+      "env": {
+        "NLM_STORAGE_PATH": "${USERPROFILE}\\.notebooklm\\profiles\\default\\storage_state.json"
+      }
+    }
+  }
+}

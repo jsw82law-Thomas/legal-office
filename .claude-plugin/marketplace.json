@@ -1,0 +1,14 @@
+{
+  "name": "legal-office",
+  "description": "사무실 공용 법률 서면 작성 시스템 마켓플레이스",
+  "owner": {
+    "name": "jsw82law"
+  },
+  "plugins": [
+    {
+      "name": "legal-office",
+      "source": "./",
+      "description": "법률 사건 서면 자동 작성 시스템 (사무실 공용) — 업무시작 메뉴, 서면 작성 스킬 5종, 사건 관리, 판례 검색, NotebookLM 연동"
+    }
+  ]
+}

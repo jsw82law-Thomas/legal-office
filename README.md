@@ -1,0 +1,61 @@
+# legal-office — 법률 서면 작성 시스템 (사무실 공용 플러그인)
+
+법원 제출용 서면(준비서면·변론요지서·고소장·법률검토의견서·증인신문사항)을
+게이트 기반 프로세스로 작성하는 Claude Code 플러그인.
+사실관계·증거는 NotebookLM에서 조회하고, 전략은 사건별 `strategy.md`로 관리한다.
+
+## 구성 요소
+
+| 구성 | 내용 |
+|------|------|
+| 스킬 | 업무시작(진입 메뉴), 설치점검, 사건생성, 사건정리, 사건요약, 양식저장, 서면검토, 판례검색, 준비서면작성, 형사변론작성, 고소장작성, 법률검토작성, 증인신문작성, notebooklm, court-draft(참조), hwpxskill-main, _common(참조) |
+| 규칙 | rules/ — 게이트 11개(writing), 전략서(strategy), 공방 기록(record), 검색(search), 착안(angles), 고소장(criminal_complaint), 구조(structure), 스킬(skills), hwpx |
+| MCP 서버 | korean-law(법제처 API), kordoc(한국 문서), playwright(판례 2차 검색), notebooklm(플러그인 내장 서버) |
+| 훅 | Stop — 작업 완료 시 Windows 토스트 알림 |
+| 템플릿 | templates/CLAUDE.project.md — 작업 폴더용 프로젝트 지침 (설치점검 스킬이 생성) |
+
+## 설치 (동료용)
+
+### 사전 요구사항
+- Windows + [Claude Code](https://code.claude.com) 설치
+- git 설치 및 GitHub 계정 (이 비공개 저장소에 대한 읽기 권한 초대 필요)
+  - 인증은 `gh auth login` 또는 git credential manager 로그인으로 준비
+- Python 3.11 이상 (`py` 런처 포함 설치)
+- Node.js (npx — MCP 서버 실행용)
+- Chrome (판례 2차 검색용)
+
+### 설치 절차
+1. Claude Code에서 마켓플레이스 추가:
+   ```
+   /plugin marketplace add jsw82law-Thomas/legal-office
+   ```
+2. 플러그인 설치:
+   ```
+   /plugin install legal-office@legal-office
+   ```
+3. Claude Code 재시작.
+4. 작업 폴더를 만들고 (예: `C:\legal-work`) 그 폴더에서 Claude Code를 실행한 뒤:
+   ```
+   설치 점검해줘
+   ```
+   → `설치점검` 스킬이 Python 패키지·MCP 연결·NotebookLM 로그인·작업 폴더 구성을 순서대로 점검·안내한다.
+
+### 개인 계정 자원 (각자 준비)
+| 자원 | 용도 | 준비 |
+|------|------|------|
+| Google 계정 + NotebookLM | 사건 기록·증거 저장/조회 (1차 소스) | 각자 계정으로 사건 노트북 생성. 로그인은 설치점검이 안내 |
+| ChatGPT 계정 + Codex CLI | 교차 모델 질의 (놓친 쟁점 탐지, 선택) | 무료 티어 가능. "모델 개선에 데이터 사용" 설정 끄기 |
+| 엘박스 계정 | 판례 2차 검색 (선택) | 계정별 로그인 기기 제한 있음 — 등록된 PC에서만 |
+| 법제처 Open API OC | korean-law MCP 식별자 (선택) | [open.law.go.kr](https://open.law.go.kr)에서 발급 후 환경변수 `LAW_OC` 설정 (미설정 시 공용 기본값) |
+
+## 업데이트
+
+관리자가 push하면 각 사용자는:
+```
+/plugin marketplace update legal-office
+```
+이후 플러그인 업데이트를 적용한다 (`/plugin` UI 또는 자동 업데이트 설정).
+
+## 데이터 취급 원칙
+- 사건 데이터(`cases\`)는 **각자 작업 폴더에만** 둔다. 이 저장소에는 사건 데이터·의뢰인 정보를 절대 커밋하지 않는다.
+- NotebookLM은 보관소가 아니다. 증거 원본은 전자소송·기록 사본 등 별도 원본이 존재한다는 전제.

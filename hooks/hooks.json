@@ -1,0 +1,17 @@
+{
+  "description": "세션 종료(Stop) 시 Windows 토스트 알림",
+  "hooks": {
+    "Stop": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "py \"${CLAUDE_PLUGIN_ROOT}/tools/notify.py\"",
+            "async": true
+          }
+        ]
+      }
+    ]
+  }
+}

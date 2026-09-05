@@ -55,7 +55,7 @@ cases/[사건명]/templates/
 ### Step 1: 샘플 파일 텍스트 추출
 
 ```bash
-PYTHONIOENCODING=utf-8 py ${CLAUDE_PLUGIN_ROOT}/tools/preprocess.py "[파일경로]"
+PYTHONIOENCODING=utf-8 py _system\tools\preprocess.py "[파일경로]"
 ```
 
 preprocess.py가 HWPX·PDF·DOCX를 모두 처리. 결과 `.txt` 파일 생성.

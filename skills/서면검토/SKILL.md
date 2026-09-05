@@ -39,15 +39,11 @@ allowed-tools: Read, Glob, Bash, Write, AskUserQuestion
 
 검토의 정확도를 높이기 위해 아래 자료를 우선순위 순으로 읽는다 (없으면 건너뜀):
 
-**wiki 우선**: `cases/[사건명]/wiki/` 폴더가 있으면 아래를 읽는다:
-- `wiki/overview.md` — 사건 개요·전략
-- `wiki/issues/` 전체 — 쟁점별 분석
-- `wiki/evidence/` 전체 — 증거 분석
+1. `cases/[사건명]/record.md` — 서면 연표·공방 스레드·미반박 과제. **상대방이 실제로 무엇을 주장했는지**의 기준
+2. `cases/[사건명]/strategy.md` — 쟁점별 유불리·승부처·우리 무기·증거 공백. `[필수]` 쟁점 표기 확인
+3. NotebookLM (`notebook.json`이 있으면) — 사실관계·증거 원문 대조. 서면의 주장이 자료에 근거하는지 확인할 때 질의한다
 
-**wiki가 없으면 workspace 참조**:
-- `cases/[사건명]/workspace/01_case_analysis.md` — 사건 분석
-- `cases/[사건명]/workspace/02_legal_research.md` — 법리 조사
-- `cases/[사건명]/output/사건요약_*.md` — 사건요약 (가장 최근 파일)
+**workspace는 참조하지 않는다.** 그 서면을 쓰면서 만든 중간 산출물이므로, 그것을 근거로 그 서면을 검토하면 같은 전제가 되풀이되어 약점이 드러나지 않는다.
 
 ### Step 3: 재판장 관점 검토
 
@@ -173,7 +169,7 @@ allowed-tools: Read, Glob, Bash, Write, AskUserQuestion
 
 **반영 절차** (항목별 반복):
 1. 해당 보완 사항이 위치한 **섹션만** 서면 MD 파일에서 읽는다.
-2. 필요한 경우 관련 wiki 페이지(wiki/issues/, wiki/evidence/, wiki/precedents/)를 읽는다.
+2. 필요한 경우 `record.md`·`strategy.md`의 해당 쟁점 부분을 다시 읽거나, NotebookLM에 사실관계를 질의한다.
 3. 해당 섹션을 수정한다. 다른 섹션은 건드리지 않는다.
 4. 다음 항목으로 이동한다.
 

@@ -15,7 +15,6 @@ description: "고소장·고소대리의견서 작성 스킬 (게이트 기반 �
 - `${CLAUDE_PLUGIN_ROOT}/rules/writing.md` (게이트 11개, 규칙 30개, 문체 원칙, strategy.md + NotebookLM 체제 전제 원칙 — 공통)
 - `${CLAUDE_PLUGIN_ROOT}/rules/strategy.md` (전략서 구조·참조 규칙)
 - `${CLAUDE_PLUGIN_ROOT}/rules/criminal_complaint.md` (**고소장 특수 규칙** — 피고소인 호칭, 관할 결정 절차)
-- (레거시) wiki/ 폴더가 있는 구 사건에서 wiki를 참고할 때만 `${CLAUDE_PLUGIN_ROOT}/rules/wiki.md`
 
 ## 이 스킬과 다른 서면 스킬의 차이
 
@@ -28,9 +27,9 @@ description: "고소장·고소대리의견서 작성 스킬 (게이트 기반 �
 | 상대 서면 유무 | 원칙 없음 (결합형은 선행 불기소 극복) | 공소장 존재 | 답변서 존재 |
 
 ## 스킬 경로
-- 이 스킬: `${CLAUDE_PLUGIN_ROOT}/skills/고소장작성/`
-- 양식 참조: `${CLAUDE_PLUGIN_ROOT}/skills/court-draft/SKILL.md`
-- 특수 규칙: `${CLAUDE_PLUGIN_ROOT}/rules/criminal_complaint.md`
+- 이 스킬: `.claude\skills\고소장작성\`
+- 양식 참조: `.claude\skills\court-draft\SKILL.md`
+- 특수 규칙: `rules\criminal_complaint.md`
 
 ---
 
@@ -59,7 +58,7 @@ Step 10: 게이트 11 — 완성 판정서 + 저장 (MD)
 
 ### Step 0: 전제 게이트 (strategy.md + NotebookLM)
 
-`준비서면작성/SKILL.md` Step 0(전제 게이트)과 동일. `strategy.md` 존재 확인(없으면 구축 먼저 제안) + `notebook.json` 존재 확인(있으면 NLM 1차 소스, 없으면 input/ 폴백). (레거시) wiki/ 폴더가 있는 구 사건은 참고 자료로만 활용하고 완비를 요구하지 않는다.
+`준비서면작성/SKILL.md` Step 0(전제 게이트)과 동일. `strategy.md` 존재 확인(없으면 구축 먼저 제안) + `notebook.json` 존재 확인(있으면 NLM 1차 소스, 없으면 input/ 폴백).
 
 고소장 특수 관점:
 - `strategy.md` §1 쟁점 전략표에 **죄목별 구성요건 쟁점**이 식별되어 있어야 함
@@ -90,24 +89,24 @@ Step 10: 게이트 11 — 완성 판정서 + 저장 (MD)
 
 ### Step 1: 스타일 분석 파일 로드 (Read only)
 
-**핵심 원칙**: 메인은 분석을 수행하지 않는다. 양식저장 스킬이 사전에 생성한 `cases/[사건명]/templates/_style_analysis.md`를 Read만 한다.
+**핵심 원칙**: 저장된 분석 파일이 있으면 Read만 한다. 없으면 아래 3·4번을 따른다.
 
 #### 절차
 
 1. `cases/[사건명]/templates/_style_analysis.md` 존재 확인
 2. **존재**: Read → "스타일 분석 파일 로드 완료" 1줄 안내 → Step 2 진행
-3. **없음**: 사용자에게 안내:
+3. **없는데 사용자가 샘플 서면을 첨부한 경우**: 양식저장을 먼저 돌리지 않는다. 첨부 파일을 직접 읽어 구성 순서·번호 체계·어투·인용 방식을 파악하고 그대로 따른다. HWPX는 `hwpxskill-main` 또는 `${CLAUDE_PLUGIN_ROOT}/tools/preprocess.py`로 읽는다.
+   **작성을 마치고 서면을 넘길 때 반드시 묻는다** — "이 양식을 이 사건에 저장해둘까요? 저장하면 다음 서면부터 같은 형식으로 씁니다." 승낙하면 `양식저장` 스킬을 실행한다. 이 질문은 조건 없이 매번 한다 (${CLAUDE_PLUGIN_ROOT}/rules/writing.md 규칙 #15).
+4. **없고 샘플도 없는 경우**: 사용자에게 안내한다.
    ```
    스타일 분석 파일이 없습니다: cases/[사건명]/templates/_style_analysis.md
 
-   (1) 샘플 고소장을 cases/[사건명]/templates/ 에 넣고 "양식 분석해줘" 실행
-       → 양식저장 스킬이 _style_analysis.md 생성 (고소장·고소대리의견서 카테고리 사용)
-       → 이후 본 서면 작성 재개
-   (2) 스타일 분석 없이 기본 구성으로 진행 (권장하지 않음)
+   (1) 본보기로 삼을 샘플 고소장을 첨부해 주세요 (첨부하시면 바로 그 형식으로 씁니다)
+   (2) 샘플 없이 기본 구성으로 진행 (권장하지 않음)
 
    선택해 주세요.
    ```
-   - (1) 선택: 작업 일시 중지
+   - (1) 선택: 첨부를 받으면 3번 절차로 진행
    - (2) 선택: `court-draft/references/doc-types.md`의 고소장 기본 구성 참조 후 Step 2 진행
 
 ---

@@ -26,12 +26,12 @@ allowed-tools: Read, Glob, Bash, Write
 - **있으면**: NLM MCP 도구로 요약 정보를 수집한다. `nlm_list_sources`로 소스 목록을 파악한 뒤, 3단계 요약 구조의 항목별로 `nlm_ask`·`nlm_followup` 질의를 반복한다 (기본정보·경과·쟁점별 양측 주장·증거 현황 등). 답변이 모호하거나 생략된 부분은 보완 질문으로 상세화한다 (NLM 반복 상세화 원칙). `strategy.md`가 있으면 함께 읽어 유·불리 분석에 반영한다. 이후 2단계(로컬 파일 수집)는 생략하고 3단계로 진행하되, 로컬 input/이 있으면 NLM에 없는 정보만 보충한다.
 - **없으면**: 1.5단계로 진행한다.
 
-### 1.5단계: wiki 확인 (레거시)
+### 1.5단계: record.md·strategy.md 확인
 
-`cases/[사건명]/wiki/` 폴더가 존재하는지 확인한다.
+`cases/[사건명]/record.md`와 `strategy.md`가 있으면 먼저 읽는다.
 
-- **wiki가 있으면**: `wiki/overview.md` → `wiki/issues/` 전체 → `wiki/timeline.md` → `wiki/evidence/` 전체를 읽고, 이 내용을 기반으로 바로 3단계 요약 작성으로 진행한다. wiki에 없는 정보만 input에서 보충한다.
-- **wiki가 없으면**: 2단계부터 전체 수행한다.
+- **record.md가 있으면**: 서면 제출 연표·공방 스레드·미반박 과제를 요약의 뼈대로 삼는다. `strategy.md`가 함께 있으면 쟁점별 유불리·승부처를 반영한다. 두 파일에 없는 정보만 input에서 보충한다.
+- **둘 다 없으면**: 2단계부터 전체 수행한다.
 
 ### 2단계: 파일 수집
 

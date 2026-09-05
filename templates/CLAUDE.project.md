@@ -27,7 +27,8 @@
 | 판례·법령 검색 작업 시 | `rules/search.md` |
 | 서면 작성 작업 시 | `rules/writing.md`, `rules/strategy.md` |
 | 사건 추가·폴더 생성·파일 전처리 시 | `rules/structure.md` |
-| 스킬 실행·스킬 목록 확인 시 | `rules/skills.md` |
+| 스킬 실행 시 | `rules/skills.md` |
+| 사용자가 스킬 목록을 물을 때 | `rules/skill_list.md` (그대로 출력, 다시 쓰지 않음) |
 | 전략서 구축·업데이트 시 | `rules/strategy.md` |
 | 공방 기록(record.md) 구축·갱신 시 | `rules/record.md` |
 | 승부처 판정·공방 대응 착안·공격각도 스캔 시 | `rules/angles.md` |

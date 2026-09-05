@@ -29,7 +29,6 @@
 **필수 선행 독서**:
 - `${CLAUDE_PLUGIN_ROOT}/rules/writing.md` (게이트 11개, 규칙 30개, 문체 원칙, strategy.md + NotebookLM 체제 전제 원칙)
 - `${CLAUDE_PLUGIN_ROOT}/rules/strategy.md` (전략서 구조·참조 규칙)
-- (레거시) wiki/ 폴더가 있는 구 사건에서 wiki를 참고할 때만 `${CLAUDE_PLUGIN_ROOT}/rules/wiki.md`
 
 ---
 
@@ -79,7 +78,6 @@ Step 1 완료 후:
 2. `cases/[사건명]/notebook.json` 존재 확인
    - **있으면**: NLM이 1차 소스. `nlm_list_sources`로 소스 목록을 조회하여 이 검토에 필요한 자료(계약서·핵심 증거·상대방 서면 등)가 업로드되어 있는지 확인. 누락 소스는 사용자에게 업로드 요청.
    - **없으면**: input/ 직접 읽기 폴백. input/ 자료가 미비하면 사용자에게 자료 요청.
-3. (레거시) `wiki/` 폴더가 있는 구 사건은 wiki를 참고 자료로 활용 가능. 단, wiki 완비를 요구하거나 업그레이드를 강제하지 않는다.
 4. 분쟁 전 검토의 경우 record.md·상대방 서면이 없을 수 있음. 있으면 활용, 없으면 건너뜀.
 5. 준비 완료 상태에서 Step 1로 진행
 
@@ -87,17 +85,19 @@ Step 1 완료 후:
 
 ### Step 1: 스타일 분석 파일 로드 (Read only)
 
-**핵심 원칙**: 메인은 분석을 수행하지 않는다. 스타일 분석은 **양식저장 스킬**이 사전에 수행하여 `cases/[사건명]/templates/_style_analysis.md`에 저장해 둔다. 이 Step은 해당 파일을 Read만 한다.
+**핵심 원칙**: 저장된 분석 파일이 있으면 Read만 한다. 없으면 아래 3·4번을 따른다.
 
 #### 절차
 
 1. `cases/[사건명]/templates/_style_analysis.md` 존재 확인
 2. 존재하면: Read → 1줄 안내 → Step 2로 진행
-3. 존재하지 않으면 사용자에게 안내:
+3. **없는데 사용자가 샘플 서면을 첨부한 경우**: 양식저장을 먼저 돌리지 않는다. 첨부 파일을 직접 읽어 구성 순서·번호 체계·어투·인용 방식을 파악하고 그대로 따른다. HWPX는 `hwpxskill-main` 또는 `${CLAUDE_PLUGIN_ROOT}/tools/preprocess.py`로 읽는다.
+   **작성을 마치고 서면을 넘길 때 반드시 묻는다** — "이 양식을 이 사건에 저장해둘까요? 저장하면 다음 서면부터 같은 형식으로 씁니다." 승낙하면 `양식저장` 스킬을 실행한다. 이 질문은 조건 없이 매번 한다 (${CLAUDE_PLUGIN_ROOT}/rules/writing.md 규칙 #15).
+4. **없고 샘플도 없는 경우**: 사용자에게 안내한다.
    ```
    스타일 분석 파일이 없습니다: cases/[사건명]/templates/_style_analysis.md
-   (1) 샘플 서면을 templates/에 넣고 "양식 분석해줘" 실행 → 양식저장 스킬이 생성 → 이후 재개
-   (2) 스타일 분석 없이 기본 구성으로 진행 (권장하지 않음)
+   (1) 본보기로 삼을 샘플 서면을 첨부해 주세요 (첨부하시면 바로 그 형식으로 씁니다)
+   (2) 샘플 없이 기본 구성으로 진행 (권장하지 않음)
    선택해 주세요.
    ```
 
@@ -107,7 +107,7 @@ Step 1 완료 후:
 
 ### Step 2: 게이트 1 변형 — 강·약·불확실 삼분류 선언서
 
-**산출**: `workspace/00_strategy.md`
+**산출**: `workspace/00_strategy.md` + `strategy.md` 갱신 (합의한 승부처를 옮겨 적는다 — ${CLAUDE_PLUGIN_ROOT}/rules/writing.md 게이트 1)
 
 **절차**:
 

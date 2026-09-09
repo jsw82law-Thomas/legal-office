@@ -108,6 +108,8 @@ Bash로 `netstat -ano | findstr :9222` 실행.
 
 **URL 직접 진입이 기본 (2026-09-04 변경)**: 검색 결과 URL(`/search/precedent/get/list?search_txt=...`)로 바로 들어간다. 공통 수칙 1과 같다. UI 조작이 필요 없어 실패 지점이 없고, 스냅샷을 찍지 않아도 되어 토큰도 크게 아낀다.
 
+**⚠️ 파라미터를 다 붙여야 한다 (2026-09-09 확인)**: `search_txt`만 붙이면 HTTP 400 "Invalid input provided."가 돌아온다. UI 검색이 만드는 URL 그대로 `search_txt=...&order_by=des&order_column=d&tab_idx=0&page_no=1&display=100&search_mode=simple`을 붙이면 정상이다(판례 목록 200). **문헌은 파라미터가 다르다**: `/search/literature/get/list?search_txt=...&pdf_search_yn=Y&order_by=DESC&order_column=PUB_YEAR&tab_idx=0&page_no=1&display=10&search_mode=simple` (정확도 정렬은 `order_column=SCORE`). 판례용 파라미터(`order_by=des&order_column=d`)를 문헌에 붙이면 500 서버장애 화면이 돌아오므로, 500이 나면 서버 장애가 아니라 파라미터를 의심한다. `fetch`로 부를 때도 같은 규칙이고, `display=100`도 정상이다. 파라미터를 모르는 목록은 UI에서 검색 버튼을 JS `click()`으로 한 번 눌러 이동한 URL을 읽어 가져온다.
+
 2026-08-09에는 URL 직접 진입이 항상 "총 0건"을 반환했으나(UI 검색 478건 대비), 2026-09-04 재검증에서 사라진 것을 확인했다. 같은 키워드 "배임수재"로 URL 직접 진입 392건, UI 검색 392건으로 일치했고 Playwright·인앱 브라우저 양쪽에서 같았다. 문헌·상세 페이지도 직접 진입이 된다.
 
 다만 되살아날 수 있으므로 **0건이 나오면 UI 검색으로 한 번 교차 확인**한 뒤에 "판례 없음"으로 판단한다.
@@ -168,25 +170,35 @@ Bash로 `netstat -ano | findstr :9222` 실행.
 
 #### ① 엘박스 (lbox.kr) — 판례 1순위, 로그인 필요, **`LBOX_PC` 지정 PC 전용** (위 "엘박스 PC 제한" 참조)
 
-접속 확인: `https://lbox.kr/v2` 진입 → 스냅샷에서 로그인 상태 확인. 로그인 페이지가 뜨면 공통 수칙 6에 따라 처리.
+**⚠️ 2026-09-09 사이트 개편 확인**: 종전 `https://lbox.kr/v2/search/...?query=` URL은 모두 "존재하지 않거나 삭제된 페이지"로 떨어진다. 검색은 홈 화면의 통합 입력창(모드: 자동·검색·질의·문서)에서 「검색」 모드로 실행되며, 결과는 `/task/{id}` 작업 페이지에 판례·결정례·유권해석·주석·실무서·법령·행정규칙·자치법규·내규·지침·논문·법률칼럼 탭으로 나온다. 아래 절차는 그날 랩탑(THOMAS_LT)에서 실제로 돌려 검증한 것이다.
 
-**카테고리별 검색 URL 패턴** (검색어는 URL에 직접 삽입):
+접속 확인: `https://lbox.kr/` 진입 → `browser_evaluate`로 `document.body.innerText` 앞부분을 읽어 사용자 이름·플랜이 보이면 로그인 상태. 로그인 페이지가 뜨면 공통 수칙 6에 따라 처리.
 
-| # | 카테고리 | URL 패턴 | 비고 |
-|---|---------|---------|------|
-| 1 | 판례 | `https://lbox.kr/v2/search/case?query=[키워드]` | 필수 |
-| 2 | 법령 | `https://lbox.kr/v2/search/statute?query=[법령명]` | 필수 |
-| 3 | 결정례 | `https://lbox.kr/v2/search/trialdecision?query=[키워드]` | 행정심판·공정위·노동위·조세심판 등 |
-| 4 | 유권해석 | `https://lbox.kr/v2/search/interpretation?query=[키워드]` | 법제처·부처 공식 법령 해석 |
-| 5 | 주석·실무서 | `https://lbox.kr/v2/search/commentary?query=[키워드]&type=검색` | 조문 해설, 학설·통설 정리 |
-| 6 | 논문 | `https://lbox.kr/v2/search/reference?query=[키워드]` | DBpia·KCI·네이버 학술정보 |
-| 7 | 행정규칙 | `https://lbox.kr/v2/search/statute-admin?query=[키워드]` | 훈령·예규·고시·공고 |
-| 8 | 자치법규 | `https://lbox.kr/v2/search/statute-ordin?query=[키워드]` | 조례·규칙 |
-| 9 | 내규·지침 | `https://lbox.kr/v2/search/rule?query=[키워드]` | 금융투자협회·한국거래소 등 |
+**검색은 내부 API를 `fetch`로 직접 부르는 것이 기본** (UI 조작 불요, 한 번의 `browser_evaluate`로 검색어 여러 개·여러 유형 처리 가능):
 
-- **사건번호 검색**: 판례 URL의 query에 사건번호(예: `2018도7709`)를 그대로 입력
-- **상세 수집**: 결과 목록 스냅샷 → 관련 판례 클릭 → 판결문 페이지에서 판시사항·판결요지·필요한 본문 수집
-- **필터**(법원·사건유형·기간): 결과 페이지의 필터 UI를 스냅샷으로 확인 후 ref로 클릭
+```js
+// lbox.kr 탭 안에서 실행. 토큰은 lboxToken 쿠키에 있다.
+const tok = document.cookie.split(';').map(c=>c.trim()).find(c=>c.startsWith('lboxToken=')).slice(10);
+const r = await fetch('/gw/research/api/v1/search', {method:'POST',
+  headers:{'content-type':'application/json','authorization':'Bearer '+tok},
+  body: JSON.stringify({type:'PRECEDENT', query:'투표증감', paging:{page:1,size:20,sort:'SCORE:DESC'}, requiresCorrection:true})});
+const j = await r.json();   // j.count, j.result[]
+```
+
+| `type` 값 | 카테고리 | 결과 항목의 주요 필드 |
+|---|---|---|
+| `PRECEDENT` | 판례 | `mainTitle`(법원·선고일·사건번호·죄명), `snippet`(`<b>` 강조 포함), `textSubInfo.id`(예: `인천지방법원부천지원-2014고합271`), `textSubInfo.confirmed_info`(상급심 사건번호·결과) |
+| `COMMENTARY` | 주석·실무서 | `documentId`, `mainTitle`(절 제목), `bookName`, `snippet` |
+| `JOURNAL_KCI` | 논문(KCI) | `mainTitle`, `authors`, `journal`, `publisher`, `url`(KCI), `hasPdf`. 이 유형은 `requiresCorrection:false`로 보낸다 |
+| `LEGAL_COLUMN` | 법률칼럼 | |
+| `INTERPRETATION` | 유권해석 | |
+
+- `BOOK`·`REFERENCE`·`PAPER`·`STATUTE`·`TRIAL_DECISION`은 400(INVALID_INPUT). 법령·결정례·행정규칙의 type 값은 미확인이므로 그 탭을 UI에서 눌러 `browser_network_requests`(filter `gw/research`)로 요청 본문을 확인한 뒤 쓴다.
+- **검색은 구문 검색이 아니다.** "투표위조"가 1,315건, "공직선거법 제249조"가 15,924건처럼 낱말 단위로 넓게 잡히므로, 결과를 페이지 안에서 정규식으로 걸러 관련 건만 반환한다 (snippet에 핵심어가 실제로 든 것만). 주석·실무서는 수록 도서가 한정되어 있어(형법·민법·상법·민사집행법·헌법론 등) 특별법 조문 해설은 없을 수 있다.
+- **판결 전문**: `https://lbox.kr/case/[법원명 공백 없이]/[사건번호]`로 직접 진입 (예: `/case/인천지방법원부천지원/2014고합271`, `/case/대법원/2015도5474`). 법원명에 공백을 넣으면 404. 진입 후 `browser_evaluate`의 `filename` 옵션으로 `document.body.innerText`를 작업 폴더 루트의 `.playwright-mcp\` 아래 파일에 저장하고 PowerShell로 읽는다 (Playwright가 파일을 쓸 수 있는 곳이 그 폴더와 작업 폴더 루트뿐). 본문은 좌측 메뉴·작업 목록 뒤, 「새 작업」 앞에 있다.
+- 판결 페이지 상단의 「상·하위 판결」에 1심·항소심·상고심 사건번호와 결과(항소기각·상고기각 등)가 있어 상하심을 바로 잇는다.
+- **UI로 검색해야 할 때**: `browser_click`은 라디오·제출 버튼에서 5초 타임아웃으로 실패한다(법고을과 같은 증상). `browser_evaluate`에서 `document.querySelector('button[role=radio][data-track-props*="search"]').click()`으로 「검색」 모드를 고르고, 입력창(`textbox "composer-input"`)에 `browser_type`으로 검색어를 넣은 뒤 `제출` 버튼을 JS `click()`으로 누른다. Enter만으로는 제출되지 않았다.
+- **사건번호 검색**: `PRECEDENT` 검색의 query에 사건번호(예: `2018도7709`)를 그대로 넣으면 1건으로 정확히 잡힌다.
 - **검색 범위 전환**: 행정규칙·자치법규·내규·지침은 기본 검색 범위가 "법규명"이므로, 결과가 없으면 해당 페이지에서 "조문제목·내용" 체크박스를 클릭해 범위를 전환한 뒤 재검색
 
 #### ② 대법원 종합법률정보 (portal.scourt.go.kr) — 로그인 불필요

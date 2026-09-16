@@ -86,7 +86,7 @@
 
 브라우저 경로는 둘이다. **Aside가 기본**이고, Aside를 쓸 수 없을 때만 디버그 Chrome + Playwright MCP로 바꾼다.
 
-**A. Aside (기본, 2026-09-16 도입)**: `mcp__aside__repl` 도구가 ToolSearch(`select:mcp__aside__repl`)로 잡히면 바로 검색을 진행한다. 따로 띄울 것이 없다. Aside 브라우저 앱이 꺼져 있으면 CLI가 데몬을 통해 띄우는지는 미확인이므로, 첫 `openTab`이 실패하면 사용자에게 Aside 앱 실행을 요청한다.
+**A. Aside (기본, 2026-09-16 도입)**: `mcp__aside__repl` 도구가 ToolSearch(`select:mcp__aside__repl`)로 잡히면 바로 검색을 진행한다. 따로 띄울 것이 없다. 단, **Aside 브라우저 앱은 켜져 있어야 한다.** CLI·MCP는 앱을 띄우지 않는다(2026-09-16 확인: 앱을 끄고 `openTab`하면 8초 뒤 "Aside Browser profile for account u0 … is not connected to the daemon"으로 실패). 이 오류가 나오면 사용자에게 Aside 앱 실행을 요청한다. 앱을 다시 켜면 MCP 연결은 재시작 없이 바로 살아난다.
 
 - Aside는 자체 프로필(`%LOCALAPPDATA%\Aside\User Data`)을 쓰므로 **로그인 세션을 디버그 Chrome과 공유하지 않는다.** 엘박스처럼 로그인이 필요한 사이트는 Aside 안에서 한 번 로그인해 두어야 한다.
 - `mcp__aside__repl` 도구가 없으면: `.mcp.json`의 `aside` 서버는 `%LOCALAPPDATA%\Aside\CLI\current\aside.exe`를 부른다. 그 파일이 없는 PC는 CLI 미설치다. 사용자에게 "Aside 앱 설정 > Developers에서 CLI를 Install하고 Claude 앱을 완전히 종료했다가 다시 열어 달라"고 안내한다. 새 세션만 열어서는 `.mcp.json` 변경이 반영되지 않는다(2026-09-16 확인). 그동안은 B 경로로 간다.
@@ -269,7 +269,7 @@ const j = await r.json();   // j.count, j.result[]
 | 증상 | 조치 |
 |------|------|
 | `mcp__aside__repl`이 ToolSearch에서 안 잡힘 | 0단계 A의 안내(CLI 설치 여부, Claude 앱 완전 재시작) → 그동안 B 경로 |
-| Aside `openTab` 실패 | Aside 브라우저 앱이 켜져 있는지 확인 요청. 안 되면 B 경로 |
+| Aside `openTab` 실패, `profile … is not connected to the daemon` | Aside 브라우저 앱이 꺼져 있다. 사용자에게 실행 요청(CLI가 앱을 띄우지 않는다). 켜지면 바로 재시도. 안 되면 B 경로 |
 | Aside `repl`에서 `Identifier ... has already been declared` | 앞 호출과 같은 변수 이름을 썼다. 새 이름으로 다시 |
 | Aside `repl`에서 `Cannot read properties of null (reading 'innerText')` | `openTab` 직후 `document.body`가 아직 없다. null 방어 후 폴링 |
 | Aside `waitForLoadState` 시간 초과 | 부르지 않는다. `openTab`이 이미 기다린다 |

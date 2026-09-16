@@ -4,12 +4,12 @@
 
 - **판례 검색·법리 연구**: 1차 = korean-law API + **법고을(lx.scourt.go.kr) 무조건 병행** → 부족할 때만 2차 보충(엘박스·대법원 포털·케이스노트). 법고을은 판례(하급심 포함)와 문헌(논문·평석·단행본)을 함께 제공하므로 법리 연구 시 학설·문헌 검색까지 수행한다.
 - **법령 조문 확인**: korean-law API 단독 (부족 시 law.go.kr 보충). 법고을 병행 불요.
-- 법고을·2차 검색은 Chrome(디버그 모드)이 필요하다. Chrome 미연결 시 0단계에 따라 사용자에게 실행을 안내하고, 거부·불가 시 API 결과만으로 진행하되 결과 보고에 **"⚠️ 법고을 병행 검색 미실행 (Chrome 미연결)"** 을 표시한다.
+- 법고을·2차 검색은 브라우저가 필요하다. **Aside(`mcp__aside__repl`)가 기본**이고, 없을 때만 Chrome(디버그 모드)+Playwright MCP를 쓴다. 둘 다 안 되면 0단계에 따라 사용자에게 안내하고, 거부·불가 시 API 결과만으로 진행하되 결과 보고에 **"⚠️ 법고을 병행 검색 미실행 (브라우저 미연결)"** 을 표시한다.
 - 법고을은 로그인 불요이며 3PC 공통으로 사용한다 (엘박스 PC 제한과 무관).
 
 ### 1차-A: korean-law-mcp (API 기반, 우선 사용)
 
-Chrome 없이 즉시 사용 가능. 법제처 공공 API 기반. **버전 4.9.6 고정** (`.mcp.json`에서 핀 고정 — 업그레이드는 .mcp.json 수정·커밋으로만). 구버전의 `chain_*` 8종은 4.9.x에서 제거되어 `legal_research`·`legal_analysis`로 통합됨.
+브라우저 없이 즉시 사용 가능. 법제처 공공 API 기반. **버전 4.9.6 고정** (`.mcp.json`에서 핀 고정 — 업그레이드는 .mcp.json 수정·커밋으로만). 구버전의 `chain_*` 8종은 4.9.x에서 제거되어 `legal_research`·`legal_analysis`로 통합됨.
 
 #### (A) 리서치·분석 통합 도구 (복합 작업 최우선 고려)
 
@@ -51,9 +51,9 @@ Chrome 없이 즉시 사용 가능. 법제처 공공 API 기반. **버전 4.9.6 
 
 ### 1차-B: 법고을 (lx.scourt.go.kr) — 판례·법리 연구 시 무조건 병행
 
-법원도서관 운영. 판례(대법원·하급심·헌재·특허법원·영문·중문)와 문헌(논문·평석·단행본)을 로그인 없이 제공. 실행 절차는 아래 **Playwright 검색 플레이북 › 법고을 절차**를 따른다.
+법원도서관 운영. 판례(대법원·하급심·헌재·특허법원·영문·중문)와 문헌(논문·평석·단행본)을 로그인 없이 제공. 실행 절차는 아래 **브라우저 검색 플레이북 › 법고을 절차**를 따른다.
 
-### 2차: Playwright (엘박스 등, 보충 검색)
+### 2차: 브라우저 검색 (엘박스 등, 보충 검색) — Aside 기본, Playwright 예비
 
 1차(A+B) 검색으로 부족할 때만 사용한다.
 
@@ -74,29 +74,60 @@ Chrome 없이 즉시 사용 가능. 법제처 공공 API 기반. **버전 4.9.6 
 
 확인 명령은 `echo %COMPUTERNAME% %LBOX_PC%`(CMD) 또는 `"$env:COMPUTERNAME / $env:LBOX_PC"`(PowerShell).
 
-실행 절차는 아래 **Playwright 검색 플레이북**을 따른다.
+실행 절차는 아래 **브라우저 검색 플레이북**을 따른다.
 
 ---
 
-## Playwright 검색 플레이북
+## 브라우저 검색 플레이북 (Aside 기본, Playwright 예비)
 
-2차 검색을 수행하는 모든 스킬·서브에이전트가 따르는 실행 절차다.
+법고을(1차-B)과 2차 검색을 수행하는 모든 스킬·서브에이전트가 따르는 실행 절차다.
 
-### 0단계: Chrome 연결 확인 (검색 전 필수)
+### 0단계: 브라우저 경로 고르기 (검색 전 필수)
 
-Bash로 `netstat -ano | findstr :9222` 실행.
+브라우저 경로는 둘이다. **Aside가 기본**이고, Aside를 쓸 수 없을 때만 디버그 Chrome + Playwright MCP로 바꾼다.
+
+**A. Aside (기본, 2026-09-16 도입)**: `mcp__aside__repl` 도구가 ToolSearch(`select:mcp__aside__repl`)로 잡히면 바로 검색을 진행한다. 따로 띄울 것이 없다. Aside 브라우저 앱이 꺼져 있으면 CLI가 데몬을 통해 띄우는지는 미확인이므로, 첫 `openTab`이 실패하면 사용자에게 Aside 앱 실행을 요청한다.
+
+- Aside는 자체 프로필(`%LOCALAPPDATA%\Aside\User Data`)을 쓰므로 **로그인 세션을 디버그 Chrome과 공유하지 않는다.** 엘박스처럼 로그인이 필요한 사이트는 Aside 안에서 한 번 로그인해 두어야 한다.
+- `mcp__aside__repl` 도구가 없으면: `.mcp.json`의 `aside` 서버는 `%LOCALAPPDATA%\Aside\CLI\current\aside.exe`를 부른다. 그 파일이 없는 PC는 CLI 미설치다. 사용자에게 "Aside 앱 설정 > Developers에서 CLI를 Install하고 Claude 앱을 완전히 종료했다가 다시 열어 달라"고 안내한다. 새 세션만 열어서는 `.mcp.json` 변경이 반영되지 않는다(2026-09-16 확인). 그동안은 B 경로로 간다.
+
+**B. Playwright MCP (예비)**: Bash로 `netstat -ano | findstr :9222` 실행.
 
 - **포트 열려 있음** → 검색 진행
 - **포트 없음** → 사용자에게 안내 (명령어는 반드시 한 줄로 제공):
   > "추가 판례 검색을 위해 Chrome을 실행해 주세요. CMD에서 아래 명령어를 실행해 주세요:
   > `"C:\Program Files\Google\Chrome\Application\chrome.exe" --remote-debugging-port=9222 --user-data-dir="C:\Users\%USERNAME%\chrome-debug" --no-first-run --no-default-browser-check --remote-allow-origins=*`"
-- 사용자가 Chrome 실행을 거부하거나 실행이 불가하면 1차(API) 결과만으로 진행하되, 결과 보고에 **"⚠️ 2차 보충 검색 미실행 (Chrome 미연결)"** 을 표시한다.
+- 사용자가 Chrome 실행을 거부하거나 실행이 불가하면 1차(API) 결과만으로 진행하되, 결과 보고에 **"⚠️ 2차 보충 검색 미실행 (브라우저 미연결)"** 을 표시한다.
+
+### Aside `repl` 사용법 (도구 대응표)
+
+아래 사이트별 절차는 Playwright MCP 도구 이름(`browser_navigate`, `browser_evaluate` 등)으로 적혀 있다. Aside에서는 같은 일을 `mcp__aside__repl` 한 도구 안의 JS로 한다. 절차의 **URL·파라미터·셀렉터·함정은 그대로**이고 도구 이름만 아래 표로 바꿔 읽는다.
+
+| Playwright MCP | Aside `repl` 안의 JS |
+|---|---|
+| `browser_navigate(url)` | `const p1 = await openTab(url)` (상호작용 가능해질 때까지 기다림. `waitForLoadState`는 부르지 않는다. 35초 시간 초과가 났다) |
+| `browser_evaluate(fn)` | `await p1.evaluate(() => {...})`. 페이지 안 `fetch`+`DOMParser`도 그대로 된다 |
+| `browser_snapshot` | `const s1 = await snapshot(p1, { interactive: true })` → `s1.tree`. 법고을 결과 페이지 기준 약 8,700자 |
+| `browser_click(ref)` | `await p1.locator('#btn_search').click()` 또는 `p1.locator('e12')`(snapshot ref). **법고을 검색 버튼 클릭이 시간 초과 없이 된다**(2026-09-16 확인, Playwright MCP의 5초 시간 초과 증상이 없다) |
+| `browser_type(text)` | `await p1.locator('#search_txt').fill('검색어')`. `fill`은 기존 값을 지우고 넣는다 |
+| `browser_wait_for(text)` | `await p1.waitForSelector(sel)` 또는 `sleep(1000)` 폴링. **`waitForFunction`은 없다** |
+| `browser_tabs` | `tabs` 배열, `openTab`/`closeTab`. 호출 사이에 탭과 변수가 유지된다 |
+| `browser_network_requests` | 대응 도구 없음. 필요하면 `p1.evaluate`에서 `fetch`를 가로채거나 B 경로로 간다 |
+| `browser_take_screenshot` | `display(await p1.screenshot())` |
+
+주의할 것:
+
+- **호출마다 새 변수 이름을 쓴다.** 스코프가 세션 내내 유지되어 `const p1`을 두 번 선언하면 오류다.
+- `openTab` 직후 `document.body`가 null일 수 있다. `evaluate` 안에서 `document.body ? document.body.innerText : ''`로 막고 1초 간격으로 폴링한다. 법고을 목록은 6~8초 안에 "총 N건"이 뜬다.
+- `snapshot`의 `tree`를 `slice`로 자르면 시스템 경고가 붙는다. 자를 바에는 `evaluate`로 필요한 값만 뽑는다.
+- CLI `aside repl "..."`는 한 번 실행하면 세션이 닫히고 탭도 닫힌다. 다단계 조작은 MCP 도구로 한다.
+- Claude가 `repl`로 직접 조작하는 동안은 Aside 모델을 부르지 않으므로 Aside 크레딧이 빠질 이유가 없다고 보지만, 잔량을 대조해 확인하지는 않았다. `mcp__aside__exec`(Aside 에이전트 위임)는 크레딧이나 연결한 구독을 쓴다. 검색 규칙에서는 `exec`를 쓰지 않는다(수집 원문을 검증할 수 없다).
 
 ### 공통 수칙
 
 1. **URL 직접 진입 우선**: 검색어를 URL 쿼리에 넣어 `browser_navigate`로 바로 진입한다. 검색창 타이핑(`browser_type`)은 URL 검색 패턴이 없는 사이트(대법원 포털 등)에서만 사용한다. URL 직접 진입이 UI 조작보다 빠르고 실패 지점이 적다.
 2. **스냅샷 기반 상호작용**: 클릭·입력 전 반드시 `browser_snapshot`으로 현재 페이지 구조를 확인하고, 스냅샷이 반환한 요소 ref를 사용한다. CSS 셀렉터를 추측해서 조작하지 않는다 (사이트 개편에 대응).
-3. **탭 관리**: 사용자가 쓰던 탭을 재사용하지 않는다. `browser_tabs`(action: new)로 새 탭을 열어 검색하고, 같은 검색 작업 안에서는 그 탭을 재사용한다. **검색 완료 후 탭을 닫지 않는다** (사용자가 직접 관리).
+3. **탭 관리**: 사용자가 쓰던 탭을 재사용하지 않는다. `browser_tabs`(action: new) 또는 Aside `openTab`으로 새 탭을 열어 검색하고, 같은 검색 작업 안에서는 그 탭을 재사용한다. **검색 완료 후 탭을 닫지 않는다** (사용자가 직접 관리). Aside에서 `repl`이 연 탭은 사이드바의 「Agent Tabs」 묶음에 들어가므로 사용자가 구분해 정리할 수 있다.
 4. **로딩 대기**: 진입 직후 결과가 비어 보이면 `browser_wait_for`로 예상 텍스트(예: "검색결과", 법령명)를 기다린 후 스냅샷을 다시 찍는다. 그래도 비어 있으면 같은 URL로 1회 재진입 후 재시도한다.
 5. **원문 수집 기준**: 판시사항·판결요지는 화면의 **원문 그대로** 수집한다 (요약·수정·의역 금지). 긴 판결문 전문은 `browser_evaluate`로 본문 텍스트를 추출해도 된다. 수집 시 출처(사이트명)와 페이지 URL을 함께 기록한다.
 6. **로그인 리다이렉트**: 검색 URL 진입 시 로그인 페이지로 이동하면 해당 사이트 세션이 없는 것이다. 사용자에게 로그인을 요청하고, 대기 중에는 로그인 불필요 사이트(대법원 포털·케이스노트·law.go.kr)로 넘어가 검색을 계속한다.
@@ -104,7 +135,7 @@ Bash로 `netstat -ano | findstr :9222` 실행.
 
 ### 법고을 절차 (1차-B 병행 검색) — 로그인 불요, 3PC 공통
 
-2026-08-09 노트북에서 실접속 검증 + Playwright(디버그 Chrome) 실전 검증. 2026-09-04 데스크톱에서 Playwright·인앱 브라우저 양쪽 재검증. 아래 절차·주의사항은 전부 검증된 것만 기재.
+2026-08-09 노트북에서 실접속 검증 + Playwright(디버그 Chrome) 실전 검증. 2026-09-04 데스크톱에서 Playwright·인앱 브라우저 양쪽 재검증. **2026-09-16 데스크톱에서 Aside `repl`로 재검증**: URL 직접 진입 "배임수재" 392건(2026-09-04와 일치), 페이지 안 `fetch`로 두 검색어 4.4초, 상세 페이지 `fetch`로 전문 10,209자, 문헌 목록 200(523건), `#search_txt` `fill` + `#btn_search` `click()`으로 UI 검색 61건까지 모두 정상. 아래 절차·주의사항은 전부 검증된 것만 기재.
 
 **URL 직접 진입이 기본 (2026-09-04 변경)**: 검색 결과 URL(`/search/precedent/get/list?search_txt=...`)로 바로 들어간다. 공통 수칙 1과 같다. UI 조작이 필요 없어 실패 지점이 없고, 스냅샷을 찍지 않아도 되어 토큰도 크게 아낀다.
 
@@ -170,6 +201,15 @@ Bash로 `netstat -ano | findstr :9222` 실행.
 
 #### ① 엘박스 (lbox.kr) — 판례 1순위, 로그인 필요, **`LBOX_PC` 지정 PC 전용** (위 "엘박스 PC 제한" 참조)
 
+**Aside 경로 검증 완료 (2026-09-16, 데스크톱)**: 접속 확인 → 내부 API `fetch`(판례 4,786건 0.5초, 사건번호 1건, 논문 200건) → 전문 진입(`/case/대법원/2018도7709` 13,136자 3.3초) → UI 검색(제출 1초 뒤 `/task/…` 이동)까지 모두 정상. Aside에서 다른 점만 적는다.
+
+- **로그인은 Aside 안에서 따로 한다.** `lboxToken` 쿠키를 Aside 프로필에서 읽으므로 디버그 Chrome의 로그인과 무관하다.
+- **로그인 전에 다른 PC의 엘박스 탭을 전부 닫는다.** 2026-09-16에 랩탑에 엘박스 탭이 열린 채 데스크톱 Aside에서 로그인했더니, 검색 도중(3분 안에) 데스크톱 세션이 끊겨 `lboxToken`이 사라졌다. 랩탑 탭을 닫고 다시 로그인한 뒤에는 재현되지 않았다. 검색 도중 비로그인 화면이 나오면 이것부터 의심한다.
+- **UI 검색 절차(Aside)**: 「검색」 라디오는 `locator('button[role=radio][data-track-props*="search"]').click()`이 시간 초과 없이 된다. 검색어는 `locator('div[contenteditable=true]').first()`를 클릭한 뒤 **`pressSequentially('검색어', { delay: 40 })`로 키 입력**한다(`fill`은 미검증. 첫 시도에서 `fill` 뒤 제출이 안 넘어갔는데 세션 끊김과 겹쳐 원인을 못 가렸다). 제출은 `evaluate(() => document.querySelector('button[aria-label="제출"]').click())`. 1초 안에 `/task/{id}`로 이동한다.
+- 전문 페이지 상단의 상하심 목록은 「상**•**하위 판결」로 가운뎃점이 U+2022(•)다. 정규식에 `·`(U+00B7)만 넣으면 못 잡는다.
+- 판결 전문 저장은 Playwright의 `filename` 옵션 대신 `evaluate`가 돌려준 문자열을 `console.log`로 받는다.
+- `browser_network_requests`에 해당하는 도구가 없다. 미확인 API type 값을 알아내야 하면 B 경로(Playwright)로 한다.
+
 **⚠️ 2026-09-09 사이트 개편 확인**: 종전 `https://lbox.kr/v2/search/...?query=` URL은 모두 "존재하지 않거나 삭제된 페이지"로 떨어진다. 검색은 홈 화면의 통합 입력창(모드: 자동·검색·질의·문서)에서 「검색」 모드로 실행되며, 결과는 `/task/{id}` 작업 페이지에 판례·결정례·유권해석·주석·실무서·법령·행정규칙·자치법규·내규·지침·논문·법률칼럼 탭으로 나온다. 아래 절차는 그날 랩탑(THOMAS_LT)에서 실제로 돌려 검증한 것이다.
 
 접속 확인: `https://lbox.kr/` 진입 → `browser_evaluate`로 `document.body.innerText` 앞부분을 읽어 사용자 이름·플랜이 보이면 로그인 상태. 로그인 페이지가 뜨면 공통 수칙 6에 따라 처리.
@@ -225,13 +265,20 @@ const j = await r.json();   // j.count, j.result[]
 
 | 증상 | 조치 |
 |------|------|
-| `browser_navigate` 실패, CDP 연결 오류 | 0단계로 돌아가 9222 포트 확인 → Chrome 재실행 안내 |
-| Playwright 도구가 ToolSearch에서 검색 안 됨 | 아래 "Playwright MCP 미로드 시 대처" |
+| `mcp__aside__repl`이 ToolSearch에서 안 잡힘 | 0단계 A의 안내(CLI 설치 여부, Claude 앱 완전 재시작) → 그동안 B 경로 |
+| Aside `openTab` 실패 | Aside 브라우저 앱이 켜져 있는지 확인 요청. 안 되면 B 경로 |
+| Aside `repl`에서 `Identifier ... has already been declared` | 앞 호출과 같은 변수 이름을 썼다. 새 이름으로 다시 |
+| Aside `repl`에서 `Cannot read properties of null (reading 'innerText')` | `openTab` 직후 `document.body`가 아직 없다. null 방어 후 폴링 |
+| Aside `waitForLoadState` 시간 초과 | 부르지 않는다. `openTab`이 이미 기다린다 |
+| Aside `REPL session not found` 또는 앞 호출의 변수가 `not defined` | REPL 스코프가 초기화됐다(2026-09-16에 몇 분 쉰 뒤 발생). `listBrowserTabs()`로 탭을 찾아 `attachBrowserTab()`으로 다시 붙이고 새 변수 이름으로 계속한다. 브라우저 탭은 살아 있다 |
+| 엘박스 검색 도중 비로그인 화면·`lboxToken` 소실 | 다른 PC에 엘박스 탭이 열려 있는지 확인(기기 제한). 닫고 Aside에서 다시 로그인 |
+| `browser_navigate` 실패, CDP 연결 오류 (B 경로) | 0단계 B로 돌아가 9222 포트 확인 → Chrome 재실행 안내 |
+| Playwright 도구가 ToolSearch에서 검색 안 됨 (B 경로) | 아래 "Playwright MCP 미로드 시 대처" |
 | 페이지가 빈 화면 | `browser_wait_for` → 재스냅샷 → 같은 URL 1회 재진입 |
 | 로그인 페이지로 리다이렉트 | 공통 수칙 6 |
 | 검색 결과 0건 | 공통 수칙 7 |
 | 법고을에서 0건 | UI 검색으로 교차 확인 후 판단 (법고을 절차의 "URL 직접 진입이 기본") |
-| 법고을 검색 버튼 클릭 타임아웃 | Enter로 제출 (법고을 절차 3항) |
+| 법고을 검색 버튼 클릭 타임아웃 (B 경로) | Enter로 제출 (법고을 절차 3항). Aside `locator('#btn_search').click()`은 이 증상이 없다 |
 | 법고을 건수가 너무 많고 관련 없는 판례가 섞임 | 구문 검색이 안 되므로 검색어를 늘리지 말고 상세검색 파라미터로 좁힌 뒤 사후 걸러내기 |
 | 법고을 목록에 "요약정보가 존재하지 않습니다" | 요약만 없는 것이므로 상세 페이지를 열어 본문 확인 |
 | 법고을 문헌에 원문보기가 없음 | 외부 학술지라 원문 미제공. RISS·KISS에서 따로 구하도록 안내 |
@@ -258,12 +305,12 @@ const j = await r.json();   // j.count, j.result[]
 
 ## korean-law-mcp 미연결 시 대처
 
-korean-law-mcp 도구가 사용 불가하면 기존 Playwright 방식으로 fallback한다. 단, Playwright도 사용 불가하면 검색 작업을 중단한다.
+korean-law-mcp 도구가 사용 불가하면 브라우저 경로(Aside, 없으면 Playwright)로 fallback한다. 단, 브라우저 경로도 모두 사용 불가하면 검색 작업을 중단한다.
 
 ## Playwright MCP 미로드 시 대처
 
-Playwright MCP 도구(`mcp__playwright__browser_navigate` 등)가 ToolSearch에서 검색되지 않으면, WebFetch/WebSearch를 대체 수단으로 사용하지 않는다. 사용자에게 "Playwright MCP가 로드되지 않았습니다. `/mcp`에서 playwright 서버를 재연결해 주세요."라고 안내하고, 재연결 완료까지 Playwright 검색을 진행하지 않는다.
+Aside도 없고 Playwright MCP 도구(`mcp__playwright__browser_navigate` 등)도 ToolSearch에서 검색되지 않으면, WebFetch/WebSearch를 대체 수단으로 사용하지 않는다. 사용자에게 "브라우저 MCP가 로드되지 않았습니다. `/mcp`에서 aside 또는 playwright 서버를 재연결해 주세요."라고 안내하고, 재연결 완료까지 브라우저 검색을 진행하지 않는다.
 
 ## 검색 완료 후 브라우저 정리
 
-Playwright 브라우저를 사용한 검색이 끝나도 탭을 닫지 않는다. 사용자가 직접 관리한다.
+Aside든 Playwright든 브라우저를 사용한 검색이 끝나도 탭을 닫지 않는다. 사용자가 직접 관리한다.

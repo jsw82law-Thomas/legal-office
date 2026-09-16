@@ -6,7 +6,7 @@ description: >
   "판례 찾아줘", "관련 판례", "법령 조회", "조문 찾아줘" 등의 요청 시 자동 활성화.
 user-invocable: true
 argument-hint: "[검색 키워드] [옵션: 법원명/연도/사건유형]"
-allowed-tools: mcp__korean-law__search_decisions, mcp__korean-law__get_decision_text, mcp__korean-law__search_law, mcp__korean-law__get_law_text, mcp__korean-law__get_annexes, mcp__korean-law__legal_research, mcp__korean-law__legal_analysis, mcp__korean-law__discover_tools, mcp__korean-law__execute_tool, mcp__playwright__browser_navigate, mcp__playwright__browser_navigate_back, mcp__playwright__browser_snapshot, mcp__playwright__browser_type, mcp__playwright__browser_click, mcp__playwright__browser_press_key, mcp__playwright__browser_wait_for, mcp__playwright__browser_tabs, mcp__playwright__browser_evaluate, Bash, Write, Edit, Read, Glob
+allowed-tools: mcp__korean-law__search_decisions, mcp__korean-law__get_decision_text, mcp__korean-law__search_law, mcp__korean-law__get_law_text, mcp__korean-law__get_annexes, mcp__korean-law__legal_research, mcp__korean-law__legal_analysis, mcp__korean-law__discover_tools, mcp__korean-law__execute_tool, mcp__aside__repl, mcp__playwright__browser_navigate, mcp__playwright__browser_navigate_back, mcp__playwright__browser_snapshot, mcp__playwright__browser_type, mcp__playwright__browser_click, mcp__playwright__browser_press_key, mcp__playwright__browser_wait_for, mcp__playwright__browser_tabs, mcp__playwright__browser_evaluate, Bash, Write, Edit, Read, Glob
 ---
 
 # 판례검색 스킬
@@ -28,7 +28,7 @@ allowed-tools: mcp__korean-law__search_decisions, mcp__korean-law__get_decision_
 
 ### 2단계: 1차 검색 — korean-law-mcp (API)
 
-Chrome 없이 즉시 실행 가능한 API 기반 검색을 먼저 수행한다.
+브라우저 없이 즉시 실행 가능한 API 기반 검색을 먼저 수행한다.
 
 | 요청 유형 | 사용 도구 |
 |-----------|-----------|
@@ -46,20 +46,20 @@ Chrome 없이 즉시 실행 가능한 API 기반 검색을 먼저 수행한다.
 
 `${CLAUDE_PLUGIN_ROOT}/rules/search.md`의 **"법고을 절차"**를 그대로 따른다. 핵심:
 
-1. **Chrome 연결 확인** (플레이북 0단계). 미연결·거부 시 API 결과만으로 진행하되 결과에 "⚠️ 법고을 병행 검색 미실행 (Chrome 미연결)" 표시
-2. **검색 결과 URL로 직접 진입**(`/search/precedent/get/list?search_txt=...`)이 기본. UI 조작이 필요하면 `https://lx.scourt.go.kr/search/precedent`에서 검색창을 비우고 `browser_type`으로 입력한 뒤 **Enter**로 제출한다 (검색 버튼 클릭은 타임아웃 — 플레이북 참조). 0건이면 UI 검색으로 교차 확인한 뒤 판단
+1. **브라우저 경로 확인** (플레이북 0단계): Aside `mcp__aside__repl`이 기본, 없으면 Chrome+Playwright. 둘 다 안 되면 API 결과만으로 진행하되 결과에 "⚠️ 법고을 병행 검색 미실행 (브라우저 미연결)" 표시
+2. **검색 결과 URL로 직접 진입**(`/search/precedent/get/list?search_txt=...`)이 기본. UI 조작이 필요하면 `https://lx.scourt.go.kr/search/precedent`에서 검색창(`#search_txt`)에 입력해 제출한다. Aside는 `fill` 후 `#btn_search` `click()`이 되고, Playwright는 `browser_type` 후 **Enter**로 제출한다 (Playwright의 버튼 클릭은 타임아웃 — 플레이북 참조). 0건이면 UI 검색으로 교차 확인한 뒤 판단
 3. 판례 수집 후 **문헌 탭 클릭** (검색어 자동 승계) → 정확도 정렬로 변경 → 논문·평석·단행본 수집 (서지 정보 포함)
 4. 상세 열람: 팝업 차단 시 onclick의 문서ID로 `/search/detail/precedent/0/[문서ID]` 직접 이동
 
-### 3단계: 2차 검색 — Playwright (보충, 조건부)
+### 3단계: 2차 검색 — 브라우저 (보충, 조건부)
 
-1차(A+B) 결과가 부족할 때만 실행한다. **`${CLAUDE_PLUGIN_ROOT}/rules/search.md`의 "Playwright 검색 플레이북"을 그대로 따른다** (Chrome 연결 확인, 공통 수칙, 사이트별 URL 패턴·절차, 트러블슈팅 모두 플레이북 기준).
+1차(A+B) 결과가 부족할 때만 실행한다. **`${CLAUDE_PLUGIN_ROOT}/rules/search.md`의 "브라우저 검색 플레이북"을 그대로 따른다** (브라우저 경로 선택, 공통 수칙, 사이트별 URL 패턴·절차, 트러블슈팅 모두 플레이북 기준).
 
 핵심 흐름 요약:
 
-1. **Chrome 연결 확인** (플레이북 0단계): 포트 9222 미개방 시 사용자에게 실행 안내. 거부 시 1차 결과만으로 진행하고 결과에 "⚠️ 2차 보충 검색 미실행 (Chrome 미연결)" 표시.
+1. **브라우저 경로 확인** (플레이북 0단계): Aside가 기본, 없으면 Chrome+Playwright(포트 9222). 둘 다 안 되면 1차 결과만으로 진행하고 결과에 "⚠️ 2차 보충 검색 미실행 (브라우저 미연결)" 표시.
 2. **엘박스(lbox.kr)**: `https://lbox.kr/v2/search/case?query=[키워드 또는 사건번호]`로 직접 진입 → 스냅샷 → 상세 진입 → 판시사항·판결요지 원문 수집
-3. **대법원 포털**: 엘박스에서 못 찾은 경우. SPA이므로 검색창에 `browser_type`으로 입력
+3. **대법원 포털**: 엘박스에서 못 찾은 경우. SPA이므로 검색창에 입력해 검색한다(Aside `fill`, Playwright `browser_type`)
 4. **케이스노트**: `https://casenote.kr/search/?q=[키워드]` 또는 `https://casenote.kr/[법원명]/[사건번호]` 직접 진입
 5. **법령 보충**: law.go.kr `https://www.law.go.kr/법령/[법령명]/[제N조]`
 

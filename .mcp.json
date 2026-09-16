@@ -33,6 +33,11 @@
       "env": {
         "NLM_STORAGE_PATH": "${USERPROFILE}\\.notebooklm\\profiles\\default\\storage_state.json"
       }
+    },
+    "aside": {
+      "type": "stdio",
+      "command": "${LOCALAPPDATA}\\Aside\\CLI\\current\\aside.exe",
+      "args": ["mcp"]
     }
   }
 }

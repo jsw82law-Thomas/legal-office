@@ -121,7 +121,7 @@
 - `openTab` 직후 `document.body`가 null일 수 있다. `evaluate` 안에서 `document.body ? document.body.innerText : ''`로 막고 1초 간격으로 폴링한다. 법고을 목록은 6~8초 안에 "총 N건"이 뜬다.
 - `snapshot`의 `tree`를 `slice`로 자르면 시스템 경고가 붙는다. 자를 바에는 `evaluate`로 필요한 값만 뽑는다.
 - CLI `aside repl "..."`는 한 번 실행하면 세션이 닫히고 탭도 닫힌다. 다단계 조작은 MCP 도구로 한다.
-- Claude가 `repl`로 직접 조작하는 동안은 Aside 모델을 부르지 않으므로 Aside 크레딧이 빠질 이유가 없다고 보지만, 잔량을 대조해 확인하지는 않았다. `mcp__aside__exec`(Aside 에이전트 위임)는 크레딧이나 연결한 구독을 쓴다. 검색 규칙에서는 `exec`를 쓰지 않는다(수집 원문을 검증할 수 없다).
+- **`repl` 조작은 Aside 크레딧을 쓰지 않는다** (2026-09-16 확인: 법고을·엘박스·케이스노트·대법원 포털 검색을 20회 넘게 돌린 뒤 Settings > Plan & Usage가 "100% remaining, 0 credits"). 크레딧을 쓰는 것은 `mcp__aside__exec`(Aside 에이전트 위임)뿐이다. 검색 규칙에서는 `exec`를 쓰지 않는다(수집 원문을 검증할 수 없다). 잔량은 `chrome-extension://fjdhphbdlfjogobdofoaagnlnkoibdge/main.html#/u/0/settings/billing`을 열어 읽는다.
 
 ### 공통 수칙
 
@@ -205,7 +205,7 @@
 
 - **로그인은 Aside 안에서 따로 한다.** `lboxToken` 쿠키를 Aside 프로필에서 읽으므로 디버그 Chrome의 로그인과 무관하다.
 - **로그인 전에 다른 PC의 엘박스 탭을 전부 닫는다.** 2026-09-16에 랩탑에 엘박스 탭이 열린 채 데스크톱 Aside에서 로그인했더니, 검색 도중(3분 안에) 데스크톱 세션이 끊겨 `lboxToken`이 사라졌다. 랩탑 탭을 닫고 다시 로그인한 뒤에는 재현되지 않았다. 검색 도중 비로그인 화면이 나오면 이것부터 의심한다.
-- **UI 검색 절차(Aside)**: 「검색」 라디오는 `locator('button[role=radio][data-track-props*="search"]').click()`이 시간 초과 없이 된다. 검색어는 `locator('div[contenteditable=true]').first()`를 클릭한 뒤 **`pressSequentially('검색어', { delay: 40 })`로 키 입력**한다(`fill`은 미검증. 첫 시도에서 `fill` 뒤 제출이 안 넘어갔는데 세션 끊김과 겹쳐 원인을 못 가렸다). 제출은 `evaluate(() => document.querySelector('button[aria-label="제출"]').click())`. 1초 안에 `/task/{id}`로 이동한다.
+- **UI 검색 절차(Aside)**: 「검색」 라디오는 `locator('button[role=radio][data-track-props*="search"]').click()`이 시간 초과 없이 된다. 검색어는 `locator('div[contenteditable=true]').first()`를 클릭한 뒤 `fill('검색어')`로 넣는다(`pressSequentially`도 된다. 둘 다 2026-09-16 확인. 첫 시도에서 `fill` 뒤 제출이 안 넘어간 것은 기기 충돌로 세션이 끊긴 탓이었다). 제출은 `evaluate(() => document.querySelector('button[aria-label="제출"]').click())`. 1초 안에 `/task/{id}`로 이동한다.
 - 전문 페이지 상단의 상하심 목록은 「상**•**하위 판결」로 가운뎃점이 U+2022(•)다. 정규식에 `·`(U+00B7)만 넣으면 못 잡는다.
 - 판결 전문 저장은 Playwright의 `filename` 옵션 대신 `evaluate`가 돌려준 문자열을 `console.log`로 받는다.
 - `browser_network_requests`에 해당하는 도구가 없다. 미확인 API type 값을 알아내야 하면 B 경로(Playwright)로 한다.
@@ -244,7 +244,8 @@ const j = await r.json();   // j.count, j.result[]
 #### ② 대법원 종합법률정보 (portal.scourt.go.kr) — 로그인 불필요
 
 - 진입: `https://portal.scourt.go.kr/pgp/index.on?m=PGP1001M01&l=N&c=900`
-- SPA 구조라 URL 쿼리 검색이 불가 → 스냅샷으로 검색창 ref 확인 → `browser_type`으로 키워드 입력 후 Enter(submit)
+- SPA 구조라 URL 쿼리 검색이 불가 → 검색창에 키워드 입력 후 Enter(submit). Playwright는 스냅샷으로 검색창 ref를 확인해 `browser_type`
+- **Aside 검증(2026-09-16)**: 검색창은 `#mf_mainFrame_ibx_srchwd`(title "판례 검색 입력창"), 검색 버튼은 `#mf_mainFrame_btn_srch`. `locator('#mf_mainFrame_ibx_srchwd')`에 `fill` → `press('Enter')`로 "권리금 회수 방해" 61건. 결과 건수는 `판례 : 61` 형식이고 선고일은 `2022.08.11`처럼 점 사이에 공백이 없다. 정규식을 그에 맞춘다
 - 결과 화면의 판례/법령 등 탭 전환은 스냅샷 기반 클릭
 - 구 glaw.scourt.go.kr 은 사용 불가
 
@@ -252,6 +253,7 @@ const j = await r.json();   // j.count, j.result[]
 
 - 키워드 검색: `https://casenote.kr/search/?q=[키워드]`
 - 판례 직접 조회: `https://casenote.kr/[법원명]/[사건번호]` (예: `https://casenote.kr/대법원/2018도7709`, 하급심은 `https://casenote.kr/서울중앙지방법원/[사건번호]`)
+- 두 URL 형식 모두 2026-09-16 Aside에서 확인: 키워드 검색 "권리금 회수 방해" 총 9,309건(정확도순·최신순, "공개판결문만 표시" 필터, 일부 항목에 PRO 표지), `/대법원/2018도7709` 전문 19,230자(판시사항 포함, 열람 제한 없음)
 - URL 직접 진입이 실패하면 메인 페이지(`https://casenote.kr`) 검색창을 스냅샷 기반으로 이용
 - 열람 제한 안내가 나오면 해당 판례는 엘박스·대법원 포털로 전환
 
@@ -259,6 +261,7 @@ const j = await r.json();   // j.count, j.result[]
 
 - 법령 전문: `https://www.law.go.kr/법령/[법령명]` (예: `https://www.law.go.kr/법령/민법`)
 - 특정 조문: `https://www.law.go.kr/법령/[법령명]/[제N조]` (예: `https://www.law.go.kr/법령/민법/제750조`)
+- 조문 단위 URL은 2026-09-16 Aside에서 확인(`/법령/상가건물 임대차보호법/제10조의4` → 해당 조문 페이지). **본문이 iframe(`lsSideInfoP.do?…&joNo=0010&joBrNo=04`) 안에 있어** 바깥 `document.body.innerText`는 비어 있다. `evaluate` 안에서 `document.querySelector('iframe').src`를 `fetch`해 `DOMParser`로 읽으면 조문 전문(16,873자)이 나온다. `contentDocument`로 읽으면 1,300자만 잡히므로 `fetch` 쪽을 쓴다
 - 판례는 law.go.kr 대신 1차 API(동일한 법제처 소스)를 사용한다.
 
 ### 트러블슈팅

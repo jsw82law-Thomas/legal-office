@@ -5,7 +5,7 @@
 **파이프라인 서브에이전트 금지**. 신문사항 작성은 메인이 **단일 컨텍스트에서 직접** 수행한다. 허용되는 서브에이전트는 **짧은 온디맨드 프로브**(리턴 1,000자 이내)뿐이다.
 
 **필수 선행 독서**:
-- `${CLAUDE_PLUGIN_ROOT}/rules/writing.md` (게이트 11개, 규칙 30개, 문체 원칙, strategy.md + NotebookLM 체제 전제 원칙)
+- `${CLAUDE_PLUGIN_ROOT}/rules/writing.md` (게이트 11개, 규칙 30개, strategy.md + NotebookLM 체제 전제 원칙)
 - `${CLAUDE_PLUGIN_ROOT}/rules/strategy.md` (전략서 구조·참조 규칙)
 
 ## 스킬 경로
@@ -366,7 +366,7 @@ Step 10: 게이트 11 — 완성 판정서 + 저장 (MD 출력으로 종결)
 ...
 ```
 
-**질문 유형 원칙 (${CLAUDE_PLUGIN_ROOT}/rules/writing.md 문체 원칙 연동)**:
+**질문 유형 원칙**:
 
 | 신문 종류 | 원칙 | 예 |
 |---|---|---|

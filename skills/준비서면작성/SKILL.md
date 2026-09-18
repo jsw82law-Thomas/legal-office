@@ -11,7 +11,7 @@
 **허용되는 서브에이전트 사용**: 메인이 작성 중 특정 사실·수치를 확인할 때 호출하는 **짧은 온디맨드 프로브**(리턴 1,000자 이내). 파이프라인 단계가 아니라 조사 요원.
 
 **필수 선행 독서**:
-- `${CLAUDE_PLUGIN_ROOT}/rules/writing.md` (게이트 11개, 규칙 30개, 문체 원칙, strategy.md + NotebookLM 체제 전제 원칙)
+- `${CLAUDE_PLUGIN_ROOT}/rules/writing.md` (게이트 11개, 규칙 30개, strategy.md + NotebookLM 체제 전제 원칙)
 - `${CLAUDE_PLUGIN_ROOT}/rules/strategy.md` (전략서 구조·참조 규칙)
 
 ## 스킬 경로

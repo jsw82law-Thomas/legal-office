@@ -12,7 +12,7 @@ description: "고소장·고소대리의견서 작성 스킬 (게이트 기반 �
 **허용되는 서브에이전트 사용**: 메인이 작성 중 특정 사실·수치를 확인할 때 호출하는 **짧은 온디맨드 프로브**(리턴 1,000자 이내).
 
 **필수 선행 독서**:
-- `${CLAUDE_PLUGIN_ROOT}/rules/writing.md` (게이트 11개, 규칙 30개, 문체 원칙, strategy.md + NotebookLM 체제 전제 원칙 — 공통)
+- `${CLAUDE_PLUGIN_ROOT}/rules/writing.md` (게이트 11개, 규칙 30개, strategy.md + NotebookLM 체제 전제 원칙 — 공통)
 - `${CLAUDE_PLUGIN_ROOT}/rules/strategy.md` (전략서 구조·참조 규칙)
 - `${CLAUDE_PLUGIN_ROOT}/rules/criminal_complaint.md` (**고소장 특수 규칙** — 피고소인 호칭, 관할 결정 절차)
 

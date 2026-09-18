@@ -27,7 +27,7 @@
 - 게이트 11(완성 판정서): 그대로 적용
 
 **필수 선행 독서**:
-- `${CLAUDE_PLUGIN_ROOT}/rules/writing.md` (게이트 11개, 규칙 30개, 문체 원칙, strategy.md + NotebookLM 체제 전제 원칙)
+- `${CLAUDE_PLUGIN_ROOT}/rules/writing.md` (게이트 11개, 규칙 30개, strategy.md + NotebookLM 체제 전제 원칙)
 - `${CLAUDE_PLUGIN_ROOT}/rules/strategy.md` (전략서 구조·참조 규칙)
 
 ---

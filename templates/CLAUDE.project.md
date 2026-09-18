@@ -33,11 +33,6 @@
 | 공방 기록(record.md) 구축·갱신 시 | `rules/record.md` |
 | 승부처 판정·공방 대응 착안·공격각도 스캔 시 | `rules/angles.md` |
 | 고소장·고소대리의견서 작성 시 | `rules/criminal_complaint.md` |
-| "explanatory 스타일" 적용 요청 시 | `styles/explanatory.md` |
-
-## 응답 스타일
-- 스타일 파일을 사용자가 지정하면(예: "explanatory.md 스타일 적용"), 플러그인 루트의 `styles/` 해당 파일을 Read한 뒤 그 원칙을 답변 또는 서면 작성에 반영한다.
-- 스타일 지정이 없으면 기본 문체(건조·간결)를 유지한다.
 
 ## 운영 규칙
 - **서면 작성 전 strategy.md 확인**: 서면 작성 요청을 받으면 해당 사건의 `strategy.md` 존재 여부를 먼저 확인한다. 있으면 전략 참조로 사용하고, 없으면 구축을 먼저 제안한다. 사실관계·증거 등 정보는 NotebookLM(1차) 또는 input\ 직접 읽기(폴백)로 조회한다.

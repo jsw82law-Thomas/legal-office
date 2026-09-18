@@ -74,6 +74,27 @@ cd /d C:\legal-work && claude
 
 체크리스트에 ❌가 남으면 조치 후 다시 "설치 점검해줘".
 
+## 5-1. 문체 체계 켜기 (2026-09-18 추가)
+
+플러그인에는 한국어 문체 체계가 들어 있다. 세 부분이고, 첫째는 설정 한 줄, 나머지는 CMD 명령이다.
+
+**① output style 켜기 (필수, PC마다 1회)** — Claude가 쓰는 모든 한국어 문장에 fluent-korean 규칙을 붙인다.
+`%USERPROFILE%\.claude\settings.json`을 열어 `"outputStyle": "legal-office:fluent-korean"` 한 줄을 넣는다(없으면 파일 맨 위 `{` 다음 줄에). 세션을 새로 열면 첫 답변에서 "이 세션에 fluent-korean output style을 적용할까요?"라고 묻는다.
+
+**② 윤문 스킬 (선택)** — 이미 쓴 글의 번역체·AI 티를 고칠 때 쓴다. CMD에서 한 줄씩:
+`npx --yes skills add NomaDamas/k-skill --all -g`
+`rmdir /s /q %USERPROFILE%\.claude\skills\hwp %USERPROFILE%\.claude\skills\korean-law-search`
+`claude plugin marketplace add epoko77-ai/im-not-ai`
+`claude plugin install humanize-korean@im-not-ai`
+
+**③ 법률문서 문체 측정 meka-gwak (선택, 몇 분 걸림)** — 문서 작성 때 "법률문서"를 고르면 판결문 예문과 형태소 분포로 문체를 잰다. CMD에서 작업 폴더로 이동한 뒤 한 줄씩:
+`git clone --depth 1 https://github.com/EESIZ/meka_gwak.git %USERPROFILE%\.claude\skills\meka-gwak`
+`py -m venv .meka-venv && .meka-venv\Scripts\python.exe -m pip install -r %USERPROFILE%\.claude\skills\meka-gwakequirements.txt`
+
+②·③을 건너뛰면 그 기능만 빠지고 나머지는 그대로 돈다.
+
+**동작 확인**: 세션을 새로 열어 "준비서면 써 줘"라고 하면 선택 창이 뜨고 ① 학습 시킬 양식 유무 ② 문체 유형(일반/법률문서)을 묻는다. 답하기 전에는 `cases\*\workspace`·`output`에 파일을 쓰지 못한다.
+
 ## 6. 첫 사건 만들기
 
 전부 통과하면:

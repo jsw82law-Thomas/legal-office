@@ -33,8 +33,25 @@ import time
 sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8")
 sys.stdin = io.TextIOWrapper(sys.stdin.buffer, encoding="utf-8", errors="replace")
 
-# 훅은 작업 폴더에서 실행되므로 기록은 작업 폴더 단위로 둔다
-PROJECT = os.getcwd()
+# 기록은 프로젝트 루트 단위로 둔다. os.getcwd()를 그대로 쓰면 Claude가 Bash에서 cd 한 뒤
+# 작업 폴더가 바뀌어 같은 프로젝트인데도 다른 기록 파일을 찾는 사고가 났다(2026-09-19).
+# 우선순위: CLAUDE_PROJECT_DIR(훅 실행 시 Claude Code가 넣어 줌) → 현재 폴더에서 위로
+# 올라가며 CLAUDE.md 또는 .claude/ 가 있는 첫 폴더 → 현재 폴더.
+def _project_root():
+    env = os.environ.get("CLAUDE_PROJECT_DIR")
+    if env and os.path.isdir(env):
+        return os.path.abspath(env)
+    cur = os.path.abspath(os.getcwd())
+    while True:
+        if os.path.exists(os.path.join(cur, "CLAUDE.md")) or os.path.isdir(os.path.join(cur, ".claude")):
+            return cur
+        parent = os.path.dirname(cur)
+        if parent == cur:
+            return os.path.abspath(os.getcwd())
+        cur = parent
+
+
+PROJECT = _project_root()
 GATE_DIR = os.path.join(tempfile.gettempdir(), "claude-style-gate")
 # 플러그인으로 설치되면 CLAUDE_PLUGIN_ROOT/tools/ 에, 저장소에서는 ${CLAUDE_PLUGIN_ROOT}/tools/ 에 있다
 _PLUGIN = os.environ.get("CLAUDE_PLUGIN_ROOT")

@@ -49,6 +49,8 @@ def main():
     context = (
         "[세션 시작 훅] 사용자 지시(2026-09-18): 모든 세션 맨 처음에 fluent-korean output style을 "
         "적용할지 먼저 묻는다. 첫 답변을 내기 전에, 다른 어떤 작업보다 먼저 이렇게 묻는다.\n"
+        "반드시 AskUserQuestion 도구(선택 창)로 묻는다. 글로 묻지 않는다. "
+        "선택지는 '적용한다'와 '적용하지 않는다' 두 개로 한다.\n"
         f"상태: {state}\n"
         "질문 문구: \"이 세션에 fluent-korean output style을 적용할까요?\"\n"
         "적용하겠다고 하면: 설정이 이미 fluent-korean이면 그대로 진행하고, 아니면 "

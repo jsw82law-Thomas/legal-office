@@ -197,7 +197,7 @@ Step 1 완료 후:
 ### Step 4: 게이트 3 — (분쟁 있으면) 상대방 주장 소스 맵핑
 
 분쟁 전 검토인 경우 생략 가능.
-분쟁 중이면 `workspace/02_opposing.md` 작성 — `record.md` §3 공방 스레드를 출발점으로 삼되 (record.md가 없으면 NLM에 상대방 서면을 직접 질의), **원문은 NLM으로 직접 확인**: 상대방 서면 소스에 `nlm_ask`로 쟁점별 주장을 질의하고, 인용할 대목은 `nlm_get_source_text`로 원문 전문을 확인한다. (폴백: input/상대방/ 파일 직접 Read)
+분쟁 중이면 `workspace/02_opposing.md` 작성 — `record.md` §3 공방 스레드를 출발점으로 삼되 (record.md가 없으면 NLM에 상대방 서면을 직접 질의), **원문은 NLM으로 직접 확인**: 상대방 서면 소스에 `nlm_ask`로 쟁점별 주장을 질의하고, 인용할 대목은 `nlm_find_in_source`(references의 인용 구간 또는 키워드)로 원문을 확인하고 `workspace/04b_source_check.md`에 적는다(`${CLAUDE_PLUGIN_ROOT}/rules/writing.md` 원본 대조 원칙). (폴백: input/상대방/ 파일 직접 Read)
 
 ---
 
@@ -250,6 +250,11 @@ Step 1 완료 후:
 - **추천 전략**: {방향 요약}
 - **대안**: {대안 요약}
 - **리스크**: {감수해야 할 리스크}
+
+## 원본 대조 예정 항목 (NLM 연결 사건, 필수 — 기준은 ${CLAUDE_PLUGIN_ROOT}/rules/writing.md 아웃라인 체크포인트)
+
+| 섹션 | 옮길 값·문언 | 소스 | 예상 층 (1층 / 2층 예정 ①②③) |
+|---|---|---|---|
 ```
 
 2. `workspace/03_outline.md` 저장
@@ -258,6 +263,7 @@ Step 1 완료 후:
 ```
 아웃라인 작성 완료: workspace/03_outline.md
 확인 후 피드백 부탁드립니다.
+원본 대조 예정 항목 N개(2층 예정 M개)도 함께 봐 주십시오.
 ```
 사용자 응답 수신 전 Step 5로 진행하지 않는다.
 - 피드백 수신: 아웃라인 수정 → 재확인

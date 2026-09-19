@@ -228,6 +228,119 @@ async def nlm_get_source_text(notebook_id: str, source_id: str) -> str:
     )
 
 
+def _normalize_for_search(text: str) -> str:
+    """공백·줄바꿈을 없앤 비교용 문자열. NLM 텍스트화가 낱말 사이에 공백·줄바꿈을 끼워 넣는
+    경우가 있어, 그대로 찾으면 놓치는 것을 잡기 위한 2차 검색용이다."""
+    return "".join(text.split())
+
+
+@mcp.tool()
+@_retry_on_auth_error
+async def nlm_find_in_source(
+    notebook_id: str,
+    source_id: str,
+    keyword: str = "",
+    start_char: int = -1,
+    end_char: int = -1,
+    context_chars: int = 400,
+    max_hits: int = 5,
+) -> str:
+    """소스 전문에서 키워드 주변 또는 인용 구간만 발췌한다 (원본 대조 1층).
+
+    nlm_get_source_text 는 전문을 통째로 돌려주므로 긴 소스는 토큰을 많이 쓴다. 서면에 옮길
+    금액·날짜·조항 문언·상대방 서면 인용을 NLM 텍스트와 대조할 때는 이 도구로 해당 대목만 본다.
+
+    두 가지 방식 중 하나를 쓴다.
+      - keyword: 전문에서 키워드를 찾아 앞뒤 context_chars 만큼 발췌. 그대로 못 찾으면 공백을
+        무시하고 다시 찾는다(NLM 텍스트화가 낱말 사이에 공백을 끼우는 경우 대비).
+      - start_char/end_char: nlm_ask 답변의 references 에 담긴 인용 구간을 그대로 넘기면 그
+        구간을 앞뒤 문맥과 함께 돌려준다. 오프셋은 NLM 백엔드 좌표라 정확히 잘린다.
+
+    돌려주는 JSON 의 hits 가 비어 있으면 NLM 텍스트에 그 대목이 없거나 깨진 것이다. 이때가
+    외부 원본을 사용자에게 요청할 조건(원본 대조 2층)이다.
+
+    Args:
+        notebook_id: 노트북 ID
+        source_id: 소스 ID
+        keyword: 찾을 문자열 (start_char/end_char 를 주면 무시)
+        start_char: 인용 구간 시작 오프셋 (references 의 start_char)
+        end_char: 인용 구간 끝 오프셋 (references 의 end_char)
+        context_chars: 발췌 앞뒤로 붙일 문자 수
+        max_hits: keyword 방식에서 돌려줄 최대 건수
+    """
+    client = await _get_client()
+    fulltext = await client.sources.get_fulltext(notebook_id, source_id)
+    doc = fulltext.document
+    readable = fulltext.rendered_content or fulltext.content
+    out: dict = {
+        "source_id": fulltext.source_id,
+        "title": fulltext.title,
+        "char_count": fulltext.char_count,
+        "has_structured_document": bool(doc.blocks),
+        "hits": [],
+    }
+
+    # 방식 1: 인용 구간 오프셋
+    if start_char >= 0 and end_char > start_char:
+        if doc.blocks:
+            s = max(0, start_char - context_chars)
+            e = min(doc.extent, end_char + context_chars)
+            out["mode"] = "offset"
+            # U+FFFC 는 이미지 등 글자가 아닌 자리의 채움 문자라 뺀다
+            out["hits"].append({
+                "start_char": start_char,
+                "end_char": end_char,
+                "cited": doc.slice(start_char, end_char).replace("￼", ""),
+                "excerpt": doc.render(s, e).replace("￼", ""),
+            })
+        else:
+            out["mode"] = "offset"
+            out["note"] = "이 소스는 구조화 문서가 없어 오프셋으로 자를 수 없다. keyword 방식으로 다시 찾는다."
+        return json.dumps(out, ensure_ascii=False, indent=2)
+
+    # 방식 2: 키워드
+    out["mode"] = "keyword"
+    if not keyword:
+        out["note"] = "keyword 또는 start_char/end_char 중 하나는 있어야 한다."
+        return json.dumps(out, ensure_ascii=False, indent=2)
+
+    hits: list[dict] = []
+    pos = 0
+    while len(hits) < max_hits:
+        i = readable.find(keyword, pos)
+        if i < 0:
+            break
+        s = max(0, i - context_chars)
+        e = min(len(readable), i + len(keyword) + context_chars)
+        hits.append({"pos": i, "excerpt": readable[s:e]})
+        # 앞 발췌 안에 다음 출현이 겹쳐 들어오면 같은 대목이 두 번 나오므로 발췌 끝 뒤부터 찾는다
+        pos = e
+
+    if not hits:
+        # 2차: 공백 무시 검색. 위치는 원문 좌표로 되돌려서 발췌한다.
+        key = _normalize_for_search(keyword)
+        if key:
+            index_map = [i for i, ch in enumerate(readable) if not ch.isspace()]
+            squashed = "".join(readable[i] for i in index_map)
+            pos = 0
+            while len(hits) < max_hits:
+                j = squashed.find(key, pos)
+                if j < 0:
+                    break
+                i0 = index_map[j]
+                i1 = index_map[min(j + len(key) - 1, len(index_map) - 1)] + 1
+                s = max(0, i0 - context_chars)
+                e = min(len(readable), i1 + context_chars)
+                hits.append({"pos": i0, "excerpt": readable[s:e], "matched_ignoring_whitespace": True})
+                # 발췌 끝(원문 좌표)을 압축 좌표로 되돌려 그 뒤부터 찾는다
+                pos = next((k for k, v in enumerate(index_map) if v >= e), len(index_map))
+    out["hits"] = hits
+    if not hits:
+        out["note"] = ("NLM 텍스트에서 찾지 못했다. 표기 차이(숫자 단위·한자·괄호)를 바꿔 한 번 더 찾고, "
+                       "그래도 없으면 외부 원본 대조(2층)로 넘긴다.")
+    return json.dumps(out, ensure_ascii=False, indent=2)
+
+
 @mcp.tool()
 @_retry_on_auth_error
 async def nlm_list_notebooks() -> str:

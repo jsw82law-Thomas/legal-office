@@ -204,7 +204,7 @@ Step 10: 게이트 11 — 완성 판정서 + 저장 (MD)
 
 **산출** (결합형): `workspace/03_prior_disposition.md`
 
-**소스 규칙**: `record.md` §3 공방 스레드를 출발점으로 삼되 (record.md가 없으면 NLM에 상대방 서면을 직접 질의), **원문은 NLM으로 직접 확인** — 선행 불기소 결정문·피고소인 진술 소스에 `nlm_ask`로 질의하고, 발췌할 대목은 `nlm_get_source_text`로 원문 전문을 확인한다. (폴백: input/ 해당 파일 직접 Read)
+**소스 규칙**: `record.md` §3 공방 스레드를 출발점으로 삼되 (record.md가 없으면 NLM에 상대방 서면을 직접 질의), **원문은 NLM으로 직접 확인** — 선행 불기소 결정문·피고소인 진술 소스에 `nlm_ask`로 질의하고, 발췌할 대목은 `nlm_find_in_source`(references의 인용 구간 또는 키워드)로 원문을 확인하고 `workspace/04b_source_check.md`에 적는다(`${CLAUDE_PLUGIN_ROOT}/rules/writing.md` 원본 대조 원칙). (폴백: input/ 해당 파일 직접 Read)
 
 ```markdown
 # 선행 처분·반박 요소 맵핑 — {사건명}
@@ -282,6 +282,11 @@ Step 10: 게이트 11 — 완성 판정서 + 저장 (MD)
 
 ### 6. 별지 — 범죄사실 박스
 - **개요**: {범죄사실 기술 범위·핵심}
+
+## 원본 대조 예정 항목 (NLM 연결 사건, 필수 — 기준은 ${CLAUDE_PLUGIN_ROOT}/rules/writing.md 아웃라인 체크포인트)
+
+| 섹션 | 옮길 값·문언 | 소스 | 예상 층 (1층 / 2층 예정 ①②③) |
+|---|---|---|---|
 ```
 
 2. `workspace/03_outline.md` 저장
@@ -290,6 +295,7 @@ Step 10: 게이트 11 — 완성 판정서 + 저장 (MD)
 ```
 아웃라인 작성 완료: workspace/03_outline.md
 확인 후 피드백 부탁드립니다.
+원본 대조 예정 항목 N개(2층 예정 M개)도 함께 봐 주십시오.
 ```
 사용자 응답 수신 전 Step 5로 진행하지 않는다.
 - 피드백 수신: 아웃라인 수정 → 재확인

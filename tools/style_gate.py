@@ -31,7 +31,8 @@
   measure  (2026-10-02 추가) 재측정(--before) 때 문서를 주어로 사람의 행위 동사를 쓴 문장(무생물 주어)을
            찾으면 기록을 거부한다. 오탐이면 --lint-ok "사유"를 붙인다.
            (같은 날 추가) 사건을 명사로 압축해 인지 동사의 목적어로 쓴 문장('투표소의 투표지연 발생을
-           확인')도 같은 방식으로 거부한다.
+           확인')도 같은 방식으로 거부한다. 약칭(편람·○○ 선관위·작성·관리록 등)을 '정식 명칭(이하 ‘약칭’이라 함)'으로
+           정의하지 않고 쓰거나 정의보다 앞에서 쓴 것도 거부한다.
   bash     (PreToolUse: Bash|PowerShell) 법률문서 유형에서 gen_hwpx.py 로 한글 파일을 만들 때,
            원고 파일의 지금 내용에 '퇴고 후 재측정' 기록이 없으면 막는다.
 
@@ -268,6 +269,65 @@ def event_noun_hits(text):
     return hits
 
 
+# ---- 약칭 정의 검사 (2026-10-02 사용자 규칙)
+# 계기: 수사보고 본문에 '편람'을 정의 없이 썼다. 사용자 규칙: "편람을 약칭으로 정했다면 편람이라고만
+# 기재해도 되지만, 그게 아니라면 정식 명칭을 다 써야 한다." 약칭은 처음 나오는 곳에서
+# '정식 명칭(이하 ‘약칭’이라 함)'으로 정한 뒤에만 쓴다. 정의보다 앞에서 약칭을 쓴 것도 걸린다.
+ABBR_DEF = re.compile(r"(?:\(|,\s*)이하\s*[‘'\"]([^’'\"]+)[’'\"]\s*(?:이)?라\s*함\)")
+ABBR_FIXED = [("편람", re.compile(r"(?<!사무)편람")),
+              ("작성·관리록", re.compile(r"(?<!투표용지 )(?<!투표용지)작성·관리록")),
+              ("구·시·군위원회", re.compile(r"구·시·군위원회")),
+              ("읍·면·동위원회", re.compile(r"읍·면·동위원회")),
+              ("시·도위원회", re.compile(r"시·도위원회"))]
+ABBR_SGG = re.compile(r"(?:([가-힣]+)(\s?))?선관위")
+_QUOTES = re.compile(r"“[^”]*”|‘[^’]*’|「[^」]*」|『[^』]*』")
+
+
+def abbrev_hits(text):
+    lines = [l for l in text.splitlines() if not l.lstrip().startswith(">")]
+    t = "\n".join(lines)
+    quoted = [m.span() for m in _QUOTES.finditer(t)]
+    inq = lambda pos: any(a <= pos < b for a, b in quoted)
+    defs = {}
+    for m in ABBR_DEF.finditer(t):
+        defs.setdefault(re.sub(r"\s+", " ", m.group(1).strip()), m.start())
+    hits = []
+
+    def check(name, pos):
+        d = defs.get(name)
+        if d is None or pos > d:
+            return
+        hits.append((name, "정의보다 앞에서 씀", t[max(0, pos - 40):pos + 40].replace("\n", " ")))
+
+    def undefined(name, pos):
+        if name not in defs:
+            hits.append((name, "정의 없이 씀", t[max(0, pos - 40):pos + 40].replace("\n", " ")))
+        else:
+            check(name, pos)
+
+    for name, rx in ABBR_FIXED:
+        for m in rx.finditer(t):
+            if not inq(m.start()):
+                undefined(name, m.start())
+    for m in ABBR_SGG.finditer(t):
+        if inq(m.start()):
+            continue
+        word, sp = m.group(1) or "", m.group(2) or ""
+        name = (word + sp + "선관위") if word else "선관위"
+        undefined(name, m.start())
+    for name, d in defs.items():
+        if name in ("선관위",) or any(name == n for n, _ in ABBR_FIXED) or name.endswith("선관위"):
+            continue
+        for m in re.finditer(re.escape(name), t[:d]):
+            if not inq(m.start()):
+                check(name, m.start())
+    seen, out = set(), []
+    for h in hits:
+        if (h[0], h[2]) not in seen:
+            seen.add((h[0], h[2])); out.append(h)
+    return out
+
+
 def cmd_measure(args):
     src = os.path.abspath(args.file)
     case_dir = case_dir_of(src)
@@ -288,7 +348,15 @@ def cmd_measure(args):
         print("[사건 명사 검사] 사건을 명사로 압축해 '확인·인지·파악·알다'의 목적어(주어)로 쓴 문장 %d곳:" % len(ev_hits))
         for frag, ctx in ev_hits:
             print("  - '%s': %s" % (frag, ctx))
-    if (hits or ev_hits) and args.before and not args.lint_ok:
+    ab_hits = abbrev_hits(prose_of(text))
+    if ab_hits:
+        print("[약칭 검사] 정식 명칭으로 정의하지 않았거나 정의보다 앞에서 쓴 약칭 %d곳:" % len(ab_hits))
+        for name, why, ctx in ab_hits:
+            print("  - '%s' (%s): …%s…" % (name, why, ctx))
+    if (hits or ev_hits or ab_hits) and args.before and not args.lint_ok:
+        if ab_hits:
+            sys.stderr.write("기록 거부(약칭): 처음 나오는 곳에 '정식 명칭(이하 ‘약칭’이라 함)'으로 정의하거나, 정의하지 않을 거면 "
+                             "정식 명칭을 다 쓴 뒤 다시 잰다.\n")
         if hits:
             sys.stderr.write("기록 거부(문서 주어): 위 문장을 '~에는 …라고 적혀 있음', '~에 따르면 [사람]은 …', "
                              "'[작성자]는 ~에서 …'로 고친 뒤 다시 잰다.\n")
@@ -316,7 +384,8 @@ def cmd_measure(args):
     rec = {"at": time.strftime("%Y-%m-%d %H:%M:%S"), "file": src.replace("\\", "/"), "sha": sha(text),
            "revised": bool(args.before), "domain": args.domain, "doc_type": args.doc_type,
            "result": os.path.join(sdir, f"{stem}.{stamp}.json").replace("\\", "/"),
-           "doc_subject_hits": len(hits), "event_noun_hits": len(ev_hits), "lint_ok": args.lint_ok or ""}
+           "doc_subject_hits": len(hits), "event_noun_hits": len(ev_hits), "abbrev_hits": len(ab_hits),
+           "lint_ok": args.lint_ok or ""}
     with open(os.path.join(case_dir, "workspace", LOG_NAME), "a", encoding="utf-8") as f:
         f.write(json.dumps(rec, ensure_ascii=False) + "\n")
     try:

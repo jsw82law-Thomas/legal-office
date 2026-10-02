@@ -30,6 +30,8 @@
            '퇴고 후 재측정' 기록과 같은 내용일 때만 허용한다(Edit 은 고친 뒤 내용으로 본다).
   measure  (2026-10-02 추가) 재측정(--before) 때 문서를 주어로 사람의 행위 동사를 쓴 문장(무생물 주어)을
            찾으면 기록을 거부한다. 오탐이면 --lint-ok "사유"를 붙인다.
+           (같은 날 추가) 사건을 명사로 압축해 인지 동사의 목적어로 쓴 문장('투표소의 투표지연 발생을
+           확인')도 같은 방식으로 거부한다.
   bash     (PreToolUse: Bash|PowerShell) 법률문서 유형에서 gen_hwpx.py 로 한글 파일을 만들 때,
            원고 파일의 지금 내용에 '퇴고 후 재측정' 기록이 없으면 막는다.
 
@@ -240,6 +242,32 @@ def doc_subject_hits(text):
     return hits
 
 
+# ---- 사건 명사를 인지 동사의 목적어로 압축하는 문장 검사 (2026-10-02 사용자 지시)
+# 계기: "경기도 선관위는 … 이 투표소의 투표지연 발생을 추가로 확인하였고". '확인하다·알다·파악하다'가
+# 받는 것은 '사실'인데, 사건(투표소에서 투표지연이 발생함)을 '[장소]의 [명사] 발생'으로 명사화해
+# 목적어 자리에 넣었다. '의'가 장소(에서)·주체(가) 관계를 지우고, 무엇을 확인했는지(일어났다는 사실인지,
+# 그 내용·경위인지)도 흐려진다. 사건은 절로 풀어 "[장소]에서 [무엇]이 [발생]한 사실을 확인"으로 쓴다.
+# '기재 내용을 확인', '수정 여부를 확인', '중단 사실을 알게'처럼 '내용·여부·사실·경위'가 붙으면 걸리지 않는다.
+EVENT_NOUN = (r"(?:발생|지연|중단|누락|수정|변경|정정|제출|부족|소진|교체|기재|작성|훼손|유출|이탈|위반|반출|"
+              r"개봉|봉인|해제|지급|교부|배부|수령|송부|보고|지시|요청|승인|결재|날인|간인|서명|접수|폐기|삭제|추가|"
+              r"사용|행사|도착|재개|마감|종료|개시|실시|개최|참석|불참|거부|면담)")
+_EV_ADV = r"(?:(?:추가로|다시|처음|직접|뒤늦게|비로소|모두|함께|곧바로|바로|미리|이미|사후에|새로)\s*)*"
+EVENT_OBJ = re.compile(r"[가-힣]*" + EVENT_NOUN + r"(?:을|를)\s*" + _EV_ADV +
+                       r"(?:확인|인지|파악|발견|적발|알(?:게|았|고|아|며|면|지)|몰랐|모르)")
+EVENT_SUBJ = re.compile(r"[가-힣]*" + EVENT_NOUN + r"(?:이|가)\s*" + _EV_ADV +
+                        r"(?:확인|파악|발견|적발|인지)(?:되|됨|된)")
+
+
+def event_noun_hits(text):
+    hits = []
+    for line in text.splitlines():
+        for rx in (EVENT_OBJ, EVENT_SUBJ):
+            for m in rx.finditer(line):
+                s = max(0, m.start() - 50)
+                hits.append((m.group(0), line[s:m.end() + 20].strip()))
+    return hits
+
+
 def cmd_measure(args):
     src = os.path.abspath(args.file)
     case_dir = case_dir_of(src)
@@ -255,10 +283,20 @@ def cmd_measure(args):
         print("[문서 주어 검사] 문서를 주어로 사람의 행위 동사를 쓴 문장 %d곳:" % len(hits))
         for subj, verb, sent in hits:
             print("  - '%s' … '%s': %s" % (subj, verb, sent))
-        if args.before and not args.lint_ok:
-            sys.stderr.write("기록 거부: 위 문장을 '~에는 …라고 적혀 있음', '~에 따르면 [사람]은 …', '[작성자]는 ~에서 …'로 고친 뒤 "
-                             "다시 잰다. 검사 오탐이면 --lint-ok \"사유\" 를 붙인다.\n")
-            sys.exit(2)
+    ev_hits = event_noun_hits(prose_of(text))
+    if ev_hits:
+        print("[사건 명사 검사] 사건을 명사로 압축해 '확인·인지·파악·알다'의 목적어(주어)로 쓴 문장 %d곳:" % len(ev_hits))
+        for frag, ctx in ev_hits:
+            print("  - '%s': %s" % (frag, ctx))
+    if (hits or ev_hits) and args.before and not args.lint_ok:
+        if hits:
+            sys.stderr.write("기록 거부(문서 주어): 위 문장을 '~에는 …라고 적혀 있음', '~에 따르면 [사람]은 …', "
+                             "'[작성자]는 ~에서 …'로 고친 뒤 다시 잰다.\n")
+        if ev_hits:
+            sys.stderr.write("기록 거부(사건 명사): '[장소]의 [명사] 발생을 확인' 대신 '[장소]에서 [명사]이 발생한 사실을 확인'처럼 "
+                             "사건을 절로 풀고 '사실·내용·경위·여부'를 붙여 고친 뒤 다시 잰다.\n")
+        sys.stderr.write("검사 오탐이면 --lint-ok \"사유\" 를 붙인다.\n")
+        sys.exit(2)
     sdir = os.path.join(case_dir, "workspace", "_style")
     os.makedirs(sdir, exist_ok=True)
     stem = re.sub(r"[^\w가-힣.-]", "_", os.path.basename(src))
@@ -278,7 +316,7 @@ def cmd_measure(args):
     rec = {"at": time.strftime("%Y-%m-%d %H:%M:%S"), "file": src.replace("\\", "/"), "sha": sha(text),
            "revised": bool(args.before), "domain": args.domain, "doc_type": args.doc_type,
            "result": os.path.join(sdir, f"{stem}.{stamp}.json").replace("\\", "/"),
-           "doc_subject_hits": len(hits), "lint_ok": args.lint_ok or ""}
+           "doc_subject_hits": len(hits), "event_noun_hits": len(ev_hits), "lint_ok": args.lint_ok or ""}
     with open(os.path.join(case_dir, "workspace", LOG_NAME), "a", encoding="utf-8") as f:
         f.write(json.dumps(rec, ensure_ascii=False) + "\n")
     try:
@@ -397,7 +435,7 @@ def main():
     m.add_argument("--domain", choices=["civil", "criminal", "administrative"], required=True)
     m.add_argument("--doc-type", dest="doc_type", required=True)
     m.add_argument("--before")
-    m.add_argument("--lint-ok", dest="lint_ok", help="문서 주어 검사 결과가 오탐일 때 그 사유")
+    m.add_argument("--lint-ok", dest="lint_ok", help="문서 주어·사건 명사 검사 결과가 오탐일 때 그 사유")
     args = ap.parse_args()
     if args.cmd == "answer":
         cmd_answer(args)

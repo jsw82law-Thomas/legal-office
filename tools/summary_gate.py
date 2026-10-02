@@ -155,6 +155,12 @@ def parse_blocks(md):
         if cur_sec is None:
             continue
         cur_sec[2] += "\n" + body
+        # 절 맨 앞의 요지 표(| 행위 | 행위자 | 죄명 | 판단 |)도 그 절의 결론으로 본다(2026-10-02,
+        # 사안 검토를 '요지 표 먼저, 설명 뒤'로 쓰면서 끝의 (소결)을 없앤 구성)
+        if body.startswith("|"):
+            if not re.match(r"^\|[\s\-:|]+$", body):
+                conclusions[cur_sec[0]] = conclusions.get(cur_sec[0], "") + "\n" + body
+            continue
         if body.startswith("❍"):
             in_concl = body.startswith("❍ (소결)") or body.startswith("❍(소결)")
         if in_concl:

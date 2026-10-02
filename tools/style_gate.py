@@ -16,6 +16,21 @@
              --priority 는 양식 yes + 법률문서 조합에서 필수. 없으면 기록을 거부한다.
   reset    (SessionStart) 기록을 지운다.
 
+  법률문서 층(meka-gwak) 적용 강제 (2026-09-26 사용자 지시)
+  계기: 김포 수사보고 본문 초안을 쓰면서 문체 답(양식 있음·법률문서·자율)만 기록하고 meka-gwak
+  예문 검색·저장 전 측정·재측정을 한 번도 하지 않았다. 답 기록만 확인하고 실제 적용은 확인하지
+  않던 허점을 막는다.
+  measure  (Claude가 Bash로 실행) 원고를 meka-gwak style_check.py 로 측정하고 사건 폴더
+           workspace/_style_log.jsonl 에 원고 내용 해시와 함께 기록한다.
+             py style_gate.py measure --file 원고 --domain civil|criminal|administrative
+                                      --doc-type brief|opinion|… [--before 퇴고 전 원고]
+           gen_hwpx 마크업(@title 등)이면 표를 빼고 문단만 뽑아 측정한다.
+           --before 는 내용이 다른 이전본이어야 '퇴고 후 재측정'으로 인정한다.
+  write    (위 write 에 더해) 기록된 문체 유형이 '법률문서'이면 cases/*/output/ 에 쓰는 내용이
+           '퇴고 후 재측정' 기록과 같은 내용일 때만 허용한다(Edit 은 고친 뒤 내용으로 본다).
+  bash     (PreToolUse: Bash|PowerShell) 법률문서 유형에서 gen_hwpx.py 로 한글 파일을 만들 때,
+           원고 파일의 지금 내용에 '퇴고 후 재측정' 기록이 없으면 막는다.
+
 기록 파일은 %TEMP%/claude-style-gate/<프로젝트 경로 해시>.json 이다. 세션이 아니라 프로젝트
 단위로 관리하므로, 같은 프로젝트를 두 세션이 동시에 열면 한쪽이 기록한 답을 다른 쪽도 본다.
 """
@@ -32,6 +47,7 @@ import time
 
 sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8")
 sys.stdin = io.TextIOWrapper(sys.stdin.buffer, encoding="utf-8", errors="replace")
+sys.stderr = io.TextIOWrapper(sys.stderr.buffer, encoding="utf-8", errors="replace")
 
 # 기록은 프로젝트 루트 단위로 둔다. os.getcwd()를 그대로 쓰면 Claude가 Bash에서 cd 한 뒤
 # 작업 폴더가 바뀌어 같은 프로젝트인데도 다른 기록 파일을 찾는 사고가 났다(2026-09-19).
@@ -107,13 +123,167 @@ def cmd_prompt():
                                              "additionalContext": ctx}}, ensure_ascii=False))
 
 
+def deny(reason):
+    print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse",
+                                             "permissionDecision": "deny",
+                                             "permissionDecisionReason": reason}}, ensure_ascii=False))
+
+
+# ---------------- 법률문서 층(meka-gwak) 측정 기록 ----------------
+MEKA_PY = os.environ.get("MEKA_PYTHON") or "_system/.meka-venv/Scripts/python.exe"
+MEKA_CHECK = os.path.join(os.path.expanduser("~"), ".claude", "skills", "meka-gwak", "scripts", "style_check.py")
+LOG_NAME = "_style_log.jsonl"
+MEASURE_CMD = ("`py " + SELF + " measure --file <원고> --domain civil|criminal|administrative "
+               "--doc-type brief|opinion|… --before <퇴고 전 원고>`")
+
+
+def case_dir_of(path):
+    m = re.search(r"^(.*/cases/[^/]+)/", os.path.abspath(path).replace("\\", "/"), re.IGNORECASE)
+    return m.group(1) if m else None
+
+
+def sha(text):
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def read_text(path):
+    with open(path, encoding="utf-8") as f:
+        return f.read()
+
+
+def measured_ok(case_dir, text):
+    """이 내용(해시)에 '퇴고 후 재측정'(before 있음) 기록이 있는가."""
+    p = os.path.join(case_dir, "workspace", LOG_NAME)
+    if not os.path.exists(p):
+        return False
+    h = sha(text)
+    for ln in open(p, encoding="utf-8"):
+        try:
+            r = json.loads(ln)
+        except Exception:
+            continue
+        if r.get("sha") == h and r.get("revised"):
+            return True
+    return False
+
+
+def is_legal_type():
+    rec = read_marker()
+    return bool(rec and rec.get("type") == "법률문서")
+
+
+def prose_of(text):
+    """gen_hwpx 마크업이면 표·지시줄을 빼고 문단만 남긴다(측정용). 아니면 그대로."""
+    if "@title " not in text:
+        return text
+    res, lines, i = [], text.splitlines(), 0
+    while i < len(lines):
+        s = lines[i].strip()
+        if not s or s.startswith(("|", "@cols", "@title", "@date", "@attach")):
+            i += 1; continue
+        s = s.replace("**", "")  # 강조 표시는 측정에서 뺀다
+        if s.startswith(("@box ", "@note ")):
+            i += 1
+            while i < len(lines) and lines[i].strip() != "@end":
+                t = lines[i].strip()
+                if t and not t.startswith("[캡처"):
+                    res.append("> " + t.replace("**", ""))
+                i += 1
+            res.append(""); i += 1; continue
+        if s.startswith("#"):
+            res += ["# " + s.lstrip("#").strip(), ""]
+        else:
+            s = re.sub(r"^(> |@closing )", "", s)
+            s = re.sub(r"^(❍|-|⇒|※)\s*", "", s)
+            res += [s, ""]
+        i += 1
+    return "\n".join(res)
+
+
+def style_block_reason(what):
+    return ("[문체 게이트: 법률문서 층] 이 작업은 문체 유형이 '법률문서'로 기록되어 있어 meka-gwak 적용이 필요하다. "
+            + what + " 의 지금 내용에 대한 '퇴고 후 재측정' 기록이 없다. 절차: ① 작성 중 style_check.py examples 로 "
+            "같은 기능의 예문을 참고 ② 퇴고 전 원고를 보관하고 측정 ③ 양식·메카곽 기준으로 퇴고 ④ " + MEASURE_CMD +
+            " 로 재측정(퇴고 전 원고를 --before 로). 측정 뒤 원고를 고쳤으면 다시 잰다.")
+
+
+def cmd_measure(args):
+    src = os.path.abspath(args.file)
+    case_dir = case_dir_of(src)
+    if not case_dir:
+        sys.stderr.write("사건 폴더(cases/<사건>/) 안의 원고만 기록할 수 있다.\n"); sys.exit(2)
+    text = read_text(src)
+    if args.before:
+        btext = read_text(os.path.abspath(args.before))
+        if sha(btext) == sha(text):
+            sys.stderr.write("기록 거부: --before 원고가 지금 원고와 내용이 같다. 퇴고 전 원고를 넘겨라.\n"); sys.exit(2)
+    sdir = os.path.join(case_dir, "workspace", "_style")
+    os.makedirs(sdir, exist_ok=True)
+    stem = re.sub(r"[^\w가-힣.-]", "_", os.path.basename(src))
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    cur_txt = os.path.join(sdir, f"{stem}.{stamp}.prose.txt")
+    open(cur_txt, "w", encoding="utf-8").write(prose_of(text))
+    cmd = [MEKA_PY, MEKA_CHECK, "check", cur_txt, "--domain", args.domain,
+           "--document-type", args.doc_type, "--output", os.path.join(sdir, f"{stem}.{stamp}.json")]
+    if args.before:
+        b_txt = os.path.join(sdir, f"{stem}.{stamp}.before.prose.txt")
+        open(b_txt, "w", encoding="utf-8").write(prose_of(btext))
+        cmd += ["--before", b_txt]
+    import subprocess
+    r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if r.returncode != 0:
+        sys.stderr.write("측정 도구 오류(기록하지 않음):\n" + (r.stderr or r.stdout)[-1500:] + "\n"); sys.exit(2)
+    rec = {"at": time.strftime("%Y-%m-%d %H:%M:%S"), "file": src.replace("\\", "/"), "sha": sha(text),
+           "revised": bool(args.before), "domain": args.domain, "doc_type": args.doc_type,
+           "result": os.path.join(sdir, f"{stem}.{stamp}.json").replace("\\", "/")}
+    with open(os.path.join(case_dir, "workspace", LOG_NAME), "a", encoding="utf-8") as f:
+        f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+    try:
+        res = json.loads(open(rec["result"], encoding="utf-8").read())
+        sig = ", ".join(s["label"] for s in res.get("review_signals", []))
+    except Exception:
+        sig = "?"
+    print(("재측정 기록(퇴고 후)" if args.before else "측정 기록(퇴고 전)") + f": {rec['file']}\n결과: {rec['result']}\n검토 신호: {sig}")
+
+
+def cmd_bash():
+    data = json.load(sys.stdin)
+    cmd = (data.get("tool_input") or {}).get("command", "") or ""
+    if "gen_hwpx.py" not in cmd or not is_legal_type():
+        return
+    import shlex
+    try:
+        toks = shlex.split(cmd.replace("\\", "/"), posix=True)
+    except ValueError:
+        toks = cmd.split()
+    src = None
+    for i, t in enumerate(toks):
+        if t.endswith("gen_hwpx.py") and i + 1 < len(toks):
+            src = toks[i + 1]; break
+    if not src:
+        return
+    cwd = data.get("cwd") or os.getcwd()
+    m = re.search(r"cd\s+\"?([^\"&;]+?)\"?\s*(&&|;)", cmd)
+    if m and not os.path.isabs(src):
+        cwd = m.group(1).strip()
+    path = src if os.path.isabs(src) else os.path.join(cwd, src)
+    case_dir = case_dir_of(path)
+    if not case_dir or not os.path.exists(path):
+        return
+    if not measured_ok(case_dir, read_text(path)):
+        deny(style_block_reason("한글 파일로 만들 원고(" + os.path.basename(path) + ")"))
+
+
 def cmd_write():
     data = json.load(sys.stdin)
-    path = (data.get("tool_input") or {}).get("file_path", "") or ""
+    ti = data.get("tool_input") or {}
+    path = ti.get("file_path", "") or ""
     norm = path.replace("\\", "/").lower()
     if not re.search(r"/cases/[^/]+/(workspace|output)/", norm):
         return
     if read_marker():
+        if is_legal_type() and re.search(r"/cases/[^/]+/output/", norm):
+            _check_output_write(path, ti, data.get("tool_name", ""))
         return
     reason = (
         "[문서 작성 게이트] 문체 질문에 대한 답이 기록되어 있지 않아 산출물 폴더에 쓸 수 없다. "
@@ -122,6 +292,29 @@ def cmd_write():
     print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse",
                                              "permissionDecision": "deny",
                                              "permissionDecisionReason": reason}}, ensure_ascii=False))
+
+
+def _check_output_write(path, ti, tool):
+    """output/ 에 쓰일 '결과 내용'에 퇴고 후 재측정 기록이 있어야 한다."""
+    case_dir = case_dir_of(path)
+    if not case_dir:
+        return
+    if "content" in ti and tool == "Write":
+        text = ti.get("content") or ""
+    else:
+        try:
+            text = read_text(path)
+        except Exception:
+            text = ""
+        edits = ti.get("edits") or [{"old_string": ti.get("old_string", ""), "new_string": ti.get("new_string", ""),
+                                     "replace_all": ti.get("replace_all", False)}]
+        for e in edits:
+            old, new = e.get("old_string", ""), e.get("new_string", "")
+            if old:
+                text = text.replace(old, new) if e.get("replace_all") else text.replace(old, new, 1)
+    if not measured_ok(case_dir, text):
+        deny(style_block_reason("output/ 에 저장할 원고(" + os.path.basename(path) + ")") +
+             " output/ 에는 재측정한 원고와 같은 내용만 쓸 수 있다.")
 
 
 def cmd_answer(args):
@@ -150,13 +343,29 @@ def main():
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("prompt")
     sub.add_parser("write")
+    sub.add_parser("bash")
     sub.add_parser("reset")
     a = sub.add_parser("answer")
     a.add_argument("--template", choices=["yes", "no"], required=True)
     a.add_argument("--type", choices=["일반", "법률문서"], required=True)
     a.add_argument("--priority", choices=["양식", "메카곽", "자율"])
+    m = sub.add_parser("measure")
+    m.add_argument("--file", required=True)
+    m.add_argument("--domain", choices=["civil", "criminal", "administrative"], required=True)
+    m.add_argument("--doc-type", dest="doc_type", required=True)
+    m.add_argument("--before")
     args = ap.parse_args()
-    {"prompt": cmd_prompt, "write": cmd_write, "reset": cmd_reset}.get(args.cmd, lambda: cmd_answer(args))()
+    if args.cmd == "answer":
+        cmd_answer(args)
+    elif args.cmd == "measure":
+        cmd_measure(args)
+    else:
+        try:
+            {"prompt": cmd_prompt, "write": cmd_write, "bash": cmd_bash, "reset": cmd_reset}[args.cmd]()
+        except SystemExit:
+            raise
+        except Exception as e:  # 훅 오류로 작업 전체가 멈추지 않게 하되 흔적은 남긴다
+            sys.stderr.write("style_gate error: %s\n" % e)
 
 
 if __name__ == "__main__":

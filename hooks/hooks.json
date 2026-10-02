@@ -1,5 +1,5 @@
 {
-  "description": "세션 종료 알림, 세션 시작 시 output style 확인, 문서 작성 전 문체 질문 강제, 원본 대조 기록 없는 output/ 쓰기 차단",
+  "description": "세션 종료 알림, 세션 시작 시 output style 확인, 문서 작성 전 문체 질문 강제, 원본 대조 기록 없는 output/ 쓰기 차단, 요지·본문 대조 기록 없는 output/ 쓰기·한글 생성 차단",
   "hooks": {
     "Stop": [
       {
@@ -54,6 +54,21 @@
           {
             "type": "command",
             "command": "py \"${CLAUDE_PLUGIN_ROOT}/tools/source_gate.py\" write",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "py \"${CLAUDE_PLUGIN_ROOT}/tools/summary_gate.py\" write",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "py \"${CLAUDE_PLUGIN_ROOT}/tools/summary_gate.py\" bash",
             "timeout": 10
           }
         ]

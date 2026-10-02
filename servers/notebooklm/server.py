@@ -6,10 +6,12 @@ import asyncio
 import functools
 import json
 import os
+import re
 import sys
 from dataclasses import asdict
 from pathlib import Path
 
+import httpx
 from mcp.server.fastmcp import FastMCP
 
 from notebooklm import (
@@ -338,6 +340,97 @@ async def nlm_find_in_source(
     if not hits:
         out["note"] = ("NLM 텍스트에서 찾지 못했다. 표기 차이(숫자 단위·한자·괄호)를 바꿔 한 번 더 찾고, "
                        "그래도 없으면 외부 원본 대조(2층)로 넘긴다.")
+    return json.dumps(out, ensure_ascii=False, indent=2)
+
+
+PAGE_IMAGE_DIR = Path(os.environ.get(
+    "NLM_PAGE_IMAGE_DIR", str(Path.home() / ".notebooklm" / "page_images")))
+_PAGE_URL = re.compile(r"https://lh3\.googleusercontent\.com/\S+?(?=[\s)\]\"'>]|$)")
+
+
+def _page_urls(fulltext) -> list[str]:
+    """소스 전문에 박힌 쪽 이미지 주소를 쪽 순서대로 뽑는다(중복 제거)."""
+    seen: list[str] = []
+    for text in (fulltext.content or "", fulltext.rendered_content or ""):
+        for u in _PAGE_URL.findall(text):
+            if u not in seen:
+                seen.append(u)
+        if seen:
+            break
+    return seen
+
+
+def _parse_pages(pages: str, total: int) -> list[int]:
+    out: list[int] = []
+    for part in pages.replace(" ", "").split(","):
+        if not part:
+            continue
+        if "-" in part:
+            a, b = part.split("-", 1)
+            out.extend(range(int(a), int(b) + 1))
+        else:
+            out.append(int(part))
+    return [p for p in dict.fromkeys(out) if 1 <= p <= total]
+
+
+def _storage_cookies() -> "httpx.Cookies":
+    st = json.load(open(STORAGE_PATH, encoding="utf-8"))
+    jar = httpx.Cookies()
+    for c in st.get("cookies", []):
+        jar.set(c["name"], c["value"], domain=c["domain"], path=c.get("path", "/"))
+    return jar
+
+
+@mcp.tool()
+@_retry_on_auth_error
+async def nlm_get_source_page_image(
+    notebook_id: str, source_id: str, pages: str = "", width: int = 1800
+) -> str:
+    """소스의 쪽 이미지(스캔 PDF·캡처·사진)를 내려받아 로컬 경로를 돌려준다 (원본 대조 1.5층).
+
+    NLM 텍스트화는 스캔·사진·손글씨 정정에서 틀리거나 빠진다(실례: 투표록 수령매수 1,800을
+    지운 흔적을 1,600으로 읽음). nlm_find_in_source 로 텍스트를 대조해도 판단이 안 서는 숫자·
+    정정 흔적·표를 NLM이 보관한 쪽 이미지로 직접 확인할 때 쓴다. 돌려받은 path 를 Read 도구로 연다.
+
+    순서 조건(훅 nlm_gate.py 강제): 같은 소스를 먼저 nlm_ask 계열로 질의한 기록이 있어야 한다.
+    이 도구는 질의 결과를 검증하는 용도이지 질의를 대신하는 용도가 아니다.
+
+    Args:
+        notebook_id: 노트북 ID
+        source_id: 소스 ID
+        pages: 받을 쪽 번호. "3", "11", "1-3", "2,5" 형식. 비우면 쪽 수만 알려 주고 받지 않는다
+        width: 받을 이미지 가로 픽셀(기본 1800, 작은 글씨·정정인은 2400 권장)
+    """
+    client = await _get_client()
+    fulltext = await client.sources.get_fulltext(notebook_id, source_id)
+    urls = _page_urls(fulltext)
+    out: dict = {"source_id": source_id, "title": fulltext.title, "total_pages": len(urls), "images": []}
+    if not urls:
+        out["note"] = ("이 소스에는 NLM이 보관한 쪽 이미지가 없다(텍스트형 소스이거나 이미지가 색인되지 않음). "
+                       "nlm_find_in_source 로 대조하고, 부족하면 외부 원본 요청(2층)으로 넘긴다.")
+        return json.dumps(out, ensure_ascii=False, indent=2)
+    if not pages:
+        out["note"] = "pages 에 쪽 번호를 주면 해당 쪽을 받는다."
+        return json.dumps(out, ensure_ascii=False, indent=2)
+    want = _parse_pages(pages, len(urls))
+    folder = PAGE_IMAGE_DIR / notebook_id
+    folder.mkdir(parents=True, exist_ok=True)
+    async with httpx.AsyncClient(cookies=_storage_cookies(), follow_redirects=True, timeout=90) as http:
+        for p in want:
+            u = urls[p - 1]
+            big = re.sub(r"=w\d+-h\d+(-v\d+)?$", "", u) + f"=w{width}"
+            r = await http.get(big)
+            if r.status_code != 200 or not r.headers.get("content-type", "").startswith("image/"):
+                r = await http.get(u)
+            if r.status_code != 200 or not r.headers.get("content-type", "").startswith("image/"):
+                out["images"].append({"page": p, "error": f"HTTP {r.status_code} {r.headers.get('content-type', '')}"})
+                continue
+            ext = ".jpg" if "jpeg" in r.headers.get("content-type", "") else ".png"
+            path = folder / f"{source_id}__p{p:02d}{ext}"
+            path.write_bytes(r.content)
+            out["images"].append({"page": p, "path": str(path).replace("\\", "/"), "bytes": len(r.content)})
+    if any("error" in i for i in out["images"]):
+        out["note"] = "일부 쪽을 받지 못했다. 인증이 풀렸으면 `py -m notebooklm login` 후 다시 시도한다."
     return json.dumps(out, ensure_ascii=False, indent=2)
 
 

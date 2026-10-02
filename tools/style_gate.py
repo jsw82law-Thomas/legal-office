@@ -28,6 +28,8 @@
            --before 는 내용이 다른 이전본이어야 '퇴고 후 재측정'으로 인정한다.
   write    (위 write 에 더해) 기록된 문체 유형이 '법률문서'이면 cases/*/output/ 에 쓰는 내용이
            '퇴고 후 재측정' 기록과 같은 내용일 때만 허용한다(Edit 은 고친 뒤 내용으로 본다).
+  measure  (2026-10-02 추가) 재측정(--before) 때 문서를 주어로 사람의 행위 동사를 쓴 문장(무생물 주어)을
+           찾으면 기록을 거부한다. 오탐이면 --lint-ok "사유"를 붙인다.
   bash     (PreToolUse: Bash|PowerShell) 법률문서 유형에서 gen_hwpx.py 로 한글 파일을 만들 때,
            원고 파일의 지금 내용에 '퇴고 후 재측정' 기록이 없으면 막는다.
 
@@ -207,6 +209,37 @@ def style_block_reason(what):
             " 로 재측정(퇴고 전 원고를 --before 로). 측정 뒤 원고를 고쳤으면 다시 잰다.")
 
 
+
+# ---- 무생물(문서) 주어 + 사람의 행위 동사 검사 (2026-10-02 사용자 지시)
+# 계기: "소명서와 확인서는 … 이유로 … 점을 들었음". 문서는 '들다·밝히다·주장하다·정리하다' 같은
+# 사람의 행위를 할 수 없다. 문서는 "~에는 …라고 적혀 있음/기재됨", "~에 따르면 [사람]은 …",
+# "~를 보면 …로 확인됨"으로 쓰고, 행위를 말하려면 작성자(사람)를 주어로 쓴다.
+# 법령·규칙·서식·편람이 '정하다·규정하다'의 주어가 되는 법률 문장 관행과 판결·결정이 '판단하다'의
+# 주어가 되는 관행은 검사 대상에서 뺀다.
+DOC_NOUN = (r"(?:소명서|확인서|경위서|경위보고|보고서|진술서|의견서|답변서|준비서면|공문|이메일|메일|각주|메모|"
+            r"문서|자료|기록|조서|서면|신청서|고소장|고발장|계약서|회의록|투표록|관리록|수불부|대장|메시지|파일)")
+DOC_SUBJ = re.compile(DOC_NOUN + r"(?:(?:와|과|및)\s*[가-힣·「」()0-9. ]{1,30}?" + DOC_NOUN + r")?(?:은|는|이|가)(?=\s)")
+ACT_VERB = re.compile(r"(?:들었|들고|들며|밝혔|밝히고|밝히며|주장하|주장했|시인하|시인했|자인하|인정하였|인정했|인정하고|"
+                      r"설명하|설명했|정리하|정리했|알렸|알리고|알리며|요청하|요청했|요구하|요구했|해명하|강조하|지적하|"
+                      r"반박하|부인하|언급하|말하|말했|약속하|호소하|변명하|사과하|보고하였|보고했|진술하|진술했|보여 주|보여주|말해 주|말해주)")
+
+
+def doc_subject_hits(text):
+    hits = []
+    for line in text.splitlines():
+        for sent in re.split(r"(?<=[음함됨임다])(?:\.|\s*$)|(?<=다)\.\s", line):
+            for m in DOC_SUBJ.finditer(sent):
+                rest = sent[m.end():]
+                # 문서 명사가 안긴 절(…이 첨부되어 있고, …가 떠난 단계라면)의 주어일 때를 거르려고
+                # 첫 절 경계까지만 본다. 경계 어미 자체(들고, 밝히며)는 검사에 넣는다.
+                b = re.search(r"(?:고|며|면|으나|지만|는데|므로|어서|라고|다고|라며|이라며)[ ,]", rest)
+                rest = rest[:b.end()] if b else rest
+                v = ACT_VERB.search(rest)
+                if v:
+                    hits.append((m.group(0), v.group(0), sent.strip()[:160]))
+    return hits
+
+
 def cmd_measure(args):
     src = os.path.abspath(args.file)
     case_dir = case_dir_of(src)
@@ -217,6 +250,15 @@ def cmd_measure(args):
         btext = read_text(os.path.abspath(args.before))
         if sha(btext) == sha(text):
             sys.stderr.write("기록 거부: --before 원고가 지금 원고와 내용이 같다. 퇴고 전 원고를 넘겨라.\n"); sys.exit(2)
+    hits = doc_subject_hits(prose_of(text))
+    if hits:
+        print("[문서 주어 검사] 문서를 주어로 사람의 행위 동사를 쓴 문장 %d곳:" % len(hits))
+        for subj, verb, sent in hits:
+            print("  - '%s' … '%s': %s" % (subj, verb, sent))
+        if args.before and not args.lint_ok:
+            sys.stderr.write("기록 거부: 위 문장을 '~에는 …라고 적혀 있음', '~에 따르면 [사람]은 …', '[작성자]는 ~에서 …'로 고친 뒤 "
+                             "다시 잰다. 검사 오탐이면 --lint-ok \"사유\" 를 붙인다.\n")
+            sys.exit(2)
     sdir = os.path.join(case_dir, "workspace", "_style")
     os.makedirs(sdir, exist_ok=True)
     stem = re.sub(r"[^\w가-힣.-]", "_", os.path.basename(src))
@@ -235,7 +277,8 @@ def cmd_measure(args):
         sys.stderr.write("측정 도구 오류(기록하지 않음):\n" + (r.stderr or r.stdout)[-1500:] + "\n"); sys.exit(2)
     rec = {"at": time.strftime("%Y-%m-%d %H:%M:%S"), "file": src.replace("\\", "/"), "sha": sha(text),
            "revised": bool(args.before), "domain": args.domain, "doc_type": args.doc_type,
-           "result": os.path.join(sdir, f"{stem}.{stamp}.json").replace("\\", "/")}
+           "result": os.path.join(sdir, f"{stem}.{stamp}.json").replace("\\", "/"),
+           "doc_subject_hits": len(hits), "lint_ok": args.lint_ok or ""}
     with open(os.path.join(case_dir, "workspace", LOG_NAME), "a", encoding="utf-8") as f:
         f.write(json.dumps(rec, ensure_ascii=False) + "\n")
     try:
@@ -354,6 +397,7 @@ def main():
     m.add_argument("--domain", choices=["civil", "criminal", "administrative"], required=True)
     m.add_argument("--doc-type", dest="doc_type", required=True)
     m.add_argument("--before")
+    m.add_argument("--lint-ok", dest="lint_ok", help="문서 주어 검사 결과가 오탐일 때 그 사유")
     args = ap.parse_args()
     if args.cmd == "answer":
         cmd_answer(args)

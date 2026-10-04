@@ -269,6 +269,28 @@ def event_noun_hits(text):
     return hits
 
 
+# ---- 문서의 전달·첨부를 공간 동사로 쓴 문장 검사 (2026-10-04 사용자 지적)
+# 계기: "고친 투표록이 들어간 곳에 따라", "추가 기재한 투표록이 경기도 선관위에 들어간 것으로",
+# "투표록 10쪽 사본이 붙어 있어". 문서가 기관에 전달된 것은 '제출·송부·접수'로, 다른 문서에 딸린 것은
+# '첨부'로 쓴다. '들어가다'는 제출 행위와 행위자를 지우고 '곳'은 기관을 흐리며, '붙어 있다'는 구어다.
+_MOVE_DOC = (r"(?:투표록|관리록|사본|문서|서류|자료|파일|보고서|경위보고|경위서|소명서|확인서|공문|답변서|"
+             r"메일|이메일|별지|서식|원본)")
+MOVE_RX = re.compile(_MOVE_DOC + r"[^,.\n]{0,40}?(?:들어가|들어갔|들어간|들어와|들어왔|들어온|들어감)|들어간\s*곳")
+ATTACH_RX = re.compile(r"붙어\s*있")
+
+
+def move_attach_hits(text):
+    hits = []
+    for line in text.splitlines():
+        if line.lstrip().startswith(">"):
+            continue
+        for rx, fix in ((MOVE_RX, "제출·송부·접수 + 행위자"), (ATTACH_RX, "첨부되어 있음/첨부하였음")):
+            for m in rx.finditer(line):
+                s = max(0, m.start() - 30)
+                hits.append((m.group(0)[-12:], fix, line[s:m.end() + 20].strip()))
+    return hits
+
+
 # ---- 약칭 정의 검사 (2026-10-02 사용자 규칙)
 # 계기: 수사보고 본문에 '편람'을 정의 없이 썼다. 사용자 규칙: "편람을 약칭으로 정했다면 편람이라고만
 # 기재해도 되지만, 그게 아니라면 정식 명칭을 다 써야 한다." 약칭은 처음 나오는 곳에서
@@ -353,7 +375,15 @@ def cmd_measure(args):
         print("[약칭 검사] 정식 명칭으로 정의하지 않았거나 정의보다 앞에서 쓴 약칭 %d곳:" % len(ab_hits))
         for name, why, ctx in ab_hits:
             print("  - '%s' (%s): …%s…" % (name, why, ctx))
-    if (hits or ev_hits or ab_hits) and args.before and not args.lint_ok:
+    mv_hits = move_attach_hits(prose_of(text))
+    if mv_hits:
+        print("[전달·첨부 표현 검사] 문서를 '들어가다'·'붙어 있다'로 쓴 문장 %d곳:" % len(mv_hits))
+        for frag, fix, ctx in mv_hits:
+            print("  - '%s' → %s: …%s…" % (frag, fix, ctx))
+    if (hits or ev_hits or ab_hits or mv_hits) and args.before and not args.lint_ok:
+        if mv_hits:
+            sys.stderr.write("기록 거부(전달·첨부 표현): 문서가 기관에 전달된 것은 '[사람]이 [기관]에 제출(송부)하였음'·'…에 제출된 것으로 "
+                             "확인됨'으로, 딸린 문서는 '첨부되어 있음'으로 고친 뒤 다시 잰다.\n")
         if ab_hits:
             sys.stderr.write("기록 거부(약칭): 처음 나오는 곳에 '정식 명칭(이하 ‘약칭’이라 함)'으로 정의하거나, 정의하지 않을 거면 "
                              "정식 명칭을 다 쓴 뒤 다시 잰다.\n")
@@ -385,6 +415,7 @@ def cmd_measure(args):
            "revised": bool(args.before), "domain": args.domain, "doc_type": args.doc_type,
            "result": os.path.join(sdir, f"{stem}.{stamp}.json").replace("\\", "/"),
            "doc_subject_hits": len(hits), "event_noun_hits": len(ev_hits), "abbrev_hits": len(ab_hits),
+           "move_attach_hits": len(mv_hits),
            "lint_ok": args.lint_ok or ""}
     with open(os.path.join(case_dir, "workspace", LOG_NAME), "a", encoding="utf-8") as f:
         f.write(json.dumps(rec, ensure_ascii=False) + "\n")

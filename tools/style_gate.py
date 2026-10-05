@@ -215,7 +215,7 @@ def style_block_reason(what):
 
 # ---- 무생물(문서) 주어 + 사람의 행위 동사 검사 (2026-10-02 사용자 지시)
 # 계기: "소명서와 확인서는 … 이유로 … 점을 들었음". 문서는 '들다·밝히다·주장하다·정리하다' 같은
-# 사람의 행위를 할 수 없다. 문서는 "~에는 …라고 적혀 있음/기재됨", "~에 따르면 [사람]은 …",
+# 사람의 행위를 할 수 없다. 문서는 "~에는 …라고 기재되어 있음", "~에 따르면 [사람]은 …",
 # "~를 보면 …로 확인됨"으로 쓰고, 행위를 말하려면 작성자(사람)를 주어로 쓴다.
 # 법령·규칙·서식·편람이 '정하다·규정하다'의 주어가 되는 법률 문장 관행과 판결·결정이 '판단하다'의
 # 주어가 되는 관행은 검사 대상에서 뺀다.
@@ -288,6 +288,31 @@ def move_attach_hits(text):
             for m in rx.finditer(line):
                 s = max(0, m.start() - 30)
                 hits.append((m.group(0)[-12:], fix, line[s:m.end() + 20].strip()))
+    return hits
+
+
+# ---- 문서의 기재·날인을 고유어 동사로 쓴 문장 검사 (2026-10-05 사용자 지적)
+# 계기: 한국철도고 재심의 자문 검토의견서에 "…라고 적혀 있습니다", "교육감 직인이 찍혀 있습니다"가
+# 그대로 들어갔다. 사용자: "적다 -> 기재하다 이런 표현 규칙이 있을텐데." 법률문서에서 문서에 쓰인 내용은
+# '기재하다·기재되어 있다', 도장·직인은 '날인하다·날인되어 있다'로 쓴다. '적다'(수가 적다)와 헷갈리지 않게
+# '적혀 있다', 조사·인용 어미 뒤의 '적었다·적은·적고…', '적도록'만 잡고, '-적으로 적은'(상대적으로 적은)은 거른다.
+# 따옴표로 원문을 옮긴 부분은 검사하지 않는다.
+WRITE_RX = re.compile(r"적혀\s*있|적도록|(?:라고|이라고|(?<!적)으로|(?<![적으])로|을|를)\s*적(?:었|은|고|어|는|지\s*않)")
+STAMP_RX = re.compile(r"(?:도장|인장|직인|인감)(?:이|을|를|은|도)?\s*찍(?:혀|힌|은|었|고|어)")
+
+
+def vocab_hits(text):
+    hits = []
+    for line in text.splitlines():
+        if line.lstrip().startswith(">"):
+            continue
+        quoted = [m.span() for m in _QUOTES.finditer(line)]
+        for rx, fix in ((WRITE_RX, "기재하였음/기재되어 있음"), (STAMP_RX, "날인하였음/날인되어 있음")):
+            for m in rx.finditer(line):
+                if any(a <= m.start() < b for a, b in quoted):
+                    continue
+                s = max(0, m.start() - 30)
+                hits.append((m.group(0), fix, line[s:m.end() + 20].strip()))
     return hits
 
 
@@ -380,7 +405,15 @@ def cmd_measure(args):
         print("[전달·첨부 표현 검사] 문서를 '들어가다'·'붙어 있다'로 쓴 문장 %d곳:" % len(mv_hits))
         for frag, fix, ctx in mv_hits:
             print("  - '%s' → %s: …%s…" % (frag, fix, ctx))
-    if (hits or ev_hits or ab_hits or mv_hits) and args.before and not args.lint_ok:
+    vb_hits = vocab_hits(prose_of(text))
+    if vb_hits:
+        print("[법률 어휘 검사] 문서의 기재·날인을 '적다'·'찍다'로 쓴 문장 %d곳:" % len(vb_hits))
+        for frag, fix, ctx in vb_hits:
+            print("  - '%s' → %s: …%s…" % (frag, fix, ctx))
+    if (hits or ev_hits or ab_hits or mv_hits or vb_hits) and args.before and not args.lint_ok:
+        if vb_hits:
+            sys.stderr.write("기록 거부(법률 어휘): 문서에 쓰인 내용은 '…라고 기재되어 있음'·'기재하였음'으로, 도장·직인은 "
+                             "'날인되어 있음'·'날인하였음'으로 고친 뒤 다시 잰다(${CLAUDE_PLUGIN_ROOT}/rules/writing.md 최종 점검).\n")
         if mv_hits:
             sys.stderr.write("기록 거부(전달·첨부 표현): 문서가 기관에 전달된 것은 '[사람]이 [기관]에 제출(송부)하였음'·'…에 제출된 것으로 "
                              "확인됨'으로, 딸린 문서는 '첨부되어 있음'으로 고친 뒤 다시 잰다.\n")
@@ -388,7 +421,7 @@ def cmd_measure(args):
             sys.stderr.write("기록 거부(약칭): 처음 나오는 곳에 '정식 명칭(이하 ‘약칭’이라 함)'으로 정의하거나, 정의하지 않을 거면 "
                              "정식 명칭을 다 쓴 뒤 다시 잰다.\n")
         if hits:
-            sys.stderr.write("기록 거부(문서 주어): 위 문장을 '~에는 …라고 적혀 있음', '~에 따르면 [사람]은 …', "
+            sys.stderr.write("기록 거부(문서 주어): 위 문장을 '~에는 …라고 기재되어 있음', '~에 따르면 [사람]은 …', "
                              "'[작성자]는 ~에서 …'로 고친 뒤 다시 잰다.\n")
         if ev_hits:
             sys.stderr.write("기록 거부(사건 명사): '[장소]의 [명사] 발생을 확인' 대신 '[장소]에서 [명사]이 발생한 사실을 확인'처럼 "
@@ -415,7 +448,7 @@ def cmd_measure(args):
            "revised": bool(args.before), "domain": args.domain, "doc_type": args.doc_type,
            "result": os.path.join(sdir, f"{stem}.{stamp}.json").replace("\\", "/"),
            "doc_subject_hits": len(hits), "event_noun_hits": len(ev_hits), "abbrev_hits": len(ab_hits),
-           "move_attach_hits": len(mv_hits),
+           "move_attach_hits": len(mv_hits), "vocab_hits": len(vb_hits),
            "lint_ok": args.lint_ok or ""}
     with open(os.path.join(case_dir, "workspace", LOG_NAME), "a", encoding="utf-8") as f:
         f.write(json.dumps(rec, ensure_ascii=False) + "\n")

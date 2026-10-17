@@ -46,8 +46,8 @@ allowed-tools: mcp__korean-law__search_decisions, mcp__korean-law__get_decision_
 
 `${CLAUDE_PLUGIN_ROOT}/rules/search.md`의 **"법고을 절차"**를 그대로 따른다. 핵심:
 
-1. **브라우저 경로 확인** (플레이북 0단계): Aside `mcp__aside__repl`이 기본, 없으면 Chrome+Playwright. 둘 다 안 되면 API 결과만으로 진행하되 결과에 "⚠️ 법고을 병행 검색 미실행 (브라우저 미연결)" 표시
-2. **검색 결과 URL로 직접 진입**(`/search/precedent/get/list?search_txt=...`)이 기본. UI 조작이 필요하면 `https://lx.scourt.go.kr/search/precedent`에서 검색창(`#search_txt`)에 입력해 제출한다. Aside는 `fill` 후 `#btn_search` `click()`이 되고, Playwright는 `browser_type` 후 **Enter**로 제출한다 (Playwright의 버튼 클릭은 타임아웃 — 플레이북 참조). 0건이면 UI 검색으로 교차 확인한 뒤 판단
+1. **브라우저 경로 확인** (플레이북 0단계): 법고을은 **Aside `mcp__aside__repl`로만** 검색한다(Playwright로 대신하지 않음). Aside가 안 되면 사용자에게 Aside 앱 실행·CLI 설치를 요청하고, 끝내 안 되면 API 결과만으로 진행하되 결과에 "⚠️ 법고을 병행 검색 미실행 (Aside 미연결)" 표시
+2. **검색 결과 URL로 직접 진입**(`/search/precedent/get/list?search_txt=...`, `openTab`)이 기본. UI 조작이 필요하면 `https://lx.scourt.go.kr/search/precedent`에서 `#search_txt`에 `fill` → `#btn_search` `click()`으로 제출한다. 0건이면 UI 검색으로 교차 확인한 뒤 판단
 3. 판례 수집 후 **문헌 탭 클릭** (검색어 자동 승계) → 정확도 정렬로 변경 → 논문·평석·단행본 수집 (서지 정보 포함)
 4. 상세 열람: 팝업 차단 시 onclick의 문서ID로 `/search/detail/precedent/0/[문서ID]` 직접 이동
 
@@ -57,8 +57,8 @@ allowed-tools: mcp__korean-law__search_decisions, mcp__korean-law__get_decision_
 
 핵심 흐름 요약:
 
-1. **브라우저 경로 확인** (플레이북 0단계): Aside가 기본, 없으면 Chrome+Playwright(포트 9222). 둘 다 안 되면 1차 결과만으로 진행하고 결과에 "⚠️ 2차 보충 검색 미실행 (브라우저 미연결)" 표시.
-2. **엘박스(lbox.kr)**: 모든 PC에서 쓴다(새로 로그인하기 전에 다른 PC의 엘박스 탭을 닫아 달라고 사용자에게 알린다). lbox.kr 탭 안에서 내부 API `POST /gw/research/api/v1/search`를 `fetch`로 불러 검색 → 판결 전문은 `https://lbox.kr/case/[법원명(공백 없음)]/[사건번호]`로 진입 → 판시사항·판결요지 원문 수집. 종전 `/v2/search/...` 주소는 2026-09-09 사이트 개편으로 없어졌다. 절차 전체는 플레이북 ①항
+1. **브라우저 경로 확인** (플레이북 0단계): 엘박스는 **Aside 전용**이다. 대법원 포털·케이스노트·law.go.kr은 Aside가 기본이고, 없으면 Chrome+Playwright(포트 9222). 둘 다 안 되면 1차 결과만으로 진행하고 결과에 "⚠️ 2차 보충 검색 미실행 (브라우저 미연결)" 표시. Aside만 안 되는 경우에는 엘박스를 건너뛰고 "⚠️ 엘박스 검색 미실행 (Aside 미연결)"을 표시한다.
+2. **엘박스(lbox.kr)**: Aside로만 검색한다. 모든 PC에서 쓴다(새로 로그인하기 전에 다른 PC의 엘박스 탭을 닫아 달라고 사용자에게 알린다). lbox.kr 탭 안에서 내부 API `POST /gw/research/api/v1/search`를 `fetch`로 불러 검색 → 판결 전문은 `https://lbox.kr/case/[법원명(공백 없음)]/[사건번호]`로 진입 → 판시사항·판결요지 원문 수집. 종전 `/v2/search/...` 주소는 2026-09-09 사이트 개편으로 없어졌다. 절차 전체는 플레이북 ①항
 3. **대법원 포털**: 엘박스에서 못 찾은 경우. SPA이므로 검색창에 입력해 검색한다(Aside `fill`, Playwright `browser_type`)
 4. **케이스노트**: `https://casenote.kr/search/?q=[키워드]` 또는 `https://casenote.kr/[법원명]/[사건번호]` 직접 진입
 5. **법령 보충**: law.go.kr `https://www.law.go.kr/법령/[법령명]/[제N조]`

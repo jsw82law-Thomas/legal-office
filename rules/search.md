@@ -162,7 +162,12 @@
 **검색 범위 (2026-10-17 Aside 확인)**: 판례 탭의 상세검색에는 검색 범위 항목이 없다. 범위를 고르는 칸은 아래 두 곳에만 있다.
 - **법령 검색**(`/search/ordinance`): 상세검색 팝업(`#detail_search_pop01_01`)의 「법령명」·「본문검색」 단추가 URL의 `search=1`·`search=2`가 된다. 엘박스의 「조문제목·내용」에 해당하는 것이 「본문검색」(`search=2`)이다(추론: 법고을 화면에는 '조문제목'이라는 말이 없고, `search=2` 결과가 법령명에 검색어가 없는 법령까지 잡는다는 점으로 보아 본문 검색으로 보임). URL은 `/search/ordinance/get/list?search_txt=...&search=2&order_by=des&order_column=n&tab_idx=0&page_no=1&display=10&search_mode=detail`. "제3자 제공"으로 `search=1`은 0건, `search=2`는 2,374건. "개인정보 보호법"으로 `search=1`은 2건(법·시행령), `search=2`는 1,306건. `search_mode=simple`(검색어만)은 "제3자 제공"에서 0건이었다. 법령 목록의 정렬 값은 판례와 달리 `l`(법령명)·`d`(공포일자)·`n`(공포번호)·`ef`(시행일자)다.
   - ⚠️ 팝업에서 「검색」 단추로 제출하면 고르지 않은 제개정 종류 `rrClsCd=300201`(제정)이 URL에 붙어 결과가 크게 줄었다(같은 조건에서 88건, 빼면 2,374건). 원인은 미확인이다. URL로 직접 부를 때는 `rrClsCd`를 넣지 않는다.
-- **전국법원주요판결 탭**: 상세검색에 `search_scope` 체크박스 `title`(사건명)·`summary`(요약정보)·`content`(본문)가 있다. 이 값을 URL에 붙여 검색하는 것은 아직 시험하지 않았다.
+- **전국법원주요판결 탭** (`tab_idx=3`, 2026-10-17 Aside에서 상세검색 제출 URL을 읽고 `fetch`로 검증): 상세검색의 「사건명」·「요약정보」·「본문」 체크박스가 `search_scope=title`·`summary`·`content`가 되고, 여럿을 고르면 `search_scope=title,summary,content`처럼 쉼표로 잇는다. URL은 `/search/precedent/get/list?search_txt=...&search_judgment_type=&search_case_type_code=&search_scope=summary&order_column=JUDGMENT_DATE&order_by=desc&tab_idx=3&page_no=1&display=10&search_mode=detail`. 정렬 값이 판례 탭과 다르다(`order_column=JUDGMENT_DATE`·`order_by=desc`).
+  - 사건명 범위는 판결 제목 줄(법원·선고일·사건번호·[죄명·사건명])을 찾는다. "배임수재" 166건, "권리금 회수 방해" 1건.
+  - 요약정보 범위는 판결마다 붙은 요약 문단을 찾는다. "배임수재" 32건, "권리금 회수 방해" 10건.
+  - ⚠️ **본문(`content`) 범위는 쓸 수 없다.** "판결"·"피고인"·"원고"·"손해배상"처럼 어느 판결에나 있을 낱말도 0건이고, 화면에서 체크박스로 골라 제출해도 0건이었다. 사이트 쪽에서 이 범위가 작동하지 않는 것으로 보인다(추론: 흔한 낱말 네 개와 화면 제출 모두 0건). `summary,content`로 함께 고르면 `summary` 단독과 건수가 같다. 판결 본문에서 찾아야 하면 판례 탭(`tab_idx=0`)을 쓴다.
+  - 범위를 고르지 않은 검색(`search_mode=simple`, 또는 `detail`에서 `search_scope` 생략)은 `search_scope=title,summary`와 건수가 같았다("판결" 28,800건, "피고인" 6,284건, "권리금 회수 방해" 10건, "배임수재" 166건). 따라서 기본 검색은 사건명과 요약정보를 함께 찾는 것으로 보인다(추론: 네 검색어 모두 건수 일치).
+  - 이 탭의 정렬 선택지에는 판례 탭에 없는 `score`(정확도)와 `REG_DATE`(입력일)가 있다. `order_column=score`로 부르는 것은 시험하지 않았다.
 
 **⚠️ 판례에는 정확도 정렬이 없다**: 정렬 항목이 사건명(`l`)과 선고일자(`d`)뿐이다. 문헌에는 정확도(SCORE) 정렬이 있으나 판례에는 없다. 따라서 **날짜순 목록을 여러 페이지 받아 사건명·요지에 핵심어가 실제로 든 것만 걸러내는 방식**으로 처리한다. 2026-09-04에 600건을 훑어 9건이 남았다.
 

@@ -115,6 +115,9 @@
 | `browser_tabs` | `tabs` 배열, `openTab`/`closeTab`. 호출 사이에 탭과 변수가 유지된다 |
 | `browser_network_requests` | 대응 도구 없음. 필요하면 `p1.evaluate`에서 `fetch`를 감싸 요청을 가로챈다(엘박스 ①항, `Request` 객체 본문은 `clone().text()`). 대법원 포털·케이스노트·law.go.kr은 B 경로로 가도 된다 |
 | `browser_take_screenshot` | `display(await p1.screenshot())` |
+| (긴 문자열 저장) | `await fs.writeFile('./artifacts/이름.txt', 문자열, 'utf8')`. 저장 위치는 Aside 세션 폴더(`await pwd()`로 확인. 예: `%USERPROFILE%\.aside\u\0\sessions\<세션>\artifacts\`). 판결 전문처럼 긴 문자열은 `console.log`로 받지 말고 이렇게 저장한 뒤 Read로 읽는다(2026-10-18 검증: 50,039자·7,750자 파일이 디스크에 그대로 남음) |
+| (스냅샷 범위 좁히기) | `snapshot(p1, { selector: '#search_txt' })` 또는 `{ ref: 'e31' }`. 법고을 결과 화면 전체 2,740자가 입력창만 229자(2026-10-18) |
+| (동작 뒤 변화만 보기) | `snapshot(p1, …)`의 `diff`. 같은 페이지 안 동작에서만 뜻이 있다(전체메뉴 열기: 트리 3,499자, diff 1,062자). 검색처럼 주소가 바뀌는 동작은 전체가 diff로 나온다 |
 
 주의할 것:
 
@@ -122,6 +125,9 @@
 - `openTab` 직후 `document.body`가 null일 수 있다. `evaluate` 안에서 `document.body ? document.body.innerText : ''`로 막고 1초 간격으로 폴링한다. 법고을 목록은 6~8초 안에 "총 N건"이 뜬다.
 - `snapshot`의 `tree`를 `slice`로 자르면 시스템 경고가 붙는다. 자를 바에는 `evaluate`로 필요한 값만 뽑는다.
 - CLI `aside repl "..."`는 한 번 실행하면 세션이 닫히고 탭도 닫힌다. 다단계 조작은 MCP 도구로 한다.
+- `annotatedScreenshot(p1)`(ref 번호가 붙은 캡처)은 법고을에서 3번 중 2번 CDP 시간 초과였다(2026-10-18). 쓰지 않는다.
+- REPL 전역 `fetch()`(탭 밖 쿠키 포함 요청)로 법고을 목록을 받으면 "총 0건"만 왔다(2026-10-18). 다만 그 시각 법고을이 탭 안 검색도 전부 0건이었으므로 확정하지 못했다. 목록·상세는 탭 안 `p1.evaluate`의 `fetch`로 받는다.
+- `aside guide repl`은 `page.evaluate()`를 피하고 `snapshot()`으로 읽으라고 하지만, 법고을·엘박스는 `evaluate` 안 `fetch`+`DOMParser`가 검증된 방식이고 토큰도 적다. 안내문보다 이 플레이북을 따른다. Aside 내장 사이트 스킬(`aside skills list`)은 Gmail·Slack·Notion·Google·YouTube·LinkedIn뿐이라 법률 사이트용은 없다. `~/${CLAUDE_PLUGIN_ROOT}/skills/aside-browser/SKILL.md`는 `aside guide`를 읽으라는 입구 한 장이다.
 - **`repl` 조작은 Aside 크레딧을 쓰지 않는다** (2026-09-16 확인: 법고을·엘박스·케이스노트·대법원 포털 검색을 20회 넘게 돌린 뒤 Settings > Plan & Usage가 "100% remaining, 0 credits"). 크레딧을 쓰는 것은 `mcp__aside__exec`(Aside 에이전트 위임)뿐이다. 검색 규칙에서는 `exec`를 쓰지 않는다(수집 원문을 검증할 수 없다). 잔량은 `chrome-extension://fjdhphbdlfjogobdofoaagnlnkoibdge/main.html#/u/0/settings/billing`을 열어 읽는다.
 
 ### 공통 수칙
@@ -144,7 +150,7 @@
 
 2026-08-09에는 URL 직접 진입이 항상 "총 0건"을 반환했으나(UI 검색 478건 대비), 2026-09-04 재검증에서 사라진 것을 확인했다. 같은 키워드 "배임수재"로 URL 직접 진입 392건, UI 검색 392건으로 일치했고 Playwright·인앱 브라우저 양쪽에서 같았다. 문헌·상세 페이지도 직접 진입이 된다.
 
-다만 되살아날 수 있으므로 **0건이 나오면 UI 검색으로 한 번 교차 확인**한 뒤에 "판례 없음"으로 판단한다.
+다만 되살아날 수 있으므로 **0건이 나오면 UI 검색으로 한 번 교차 확인**한 뒤에 "판례 없음"으로 판단한다. **2026-10-18 08:30(일요일 아침)에 재발**: 직접 진입·UI 검색·새 탭·검색어("배임수재"·"권리금 회수 방해") 불문 전부 "총 0건", 점검 안내 없음, `LSPaging` 정상, 상세 페이지 직접 진입도 본문 없는 7천 자 껍데기만 왔다(같은 문서가 같은 날 오전에는 23,540자). 사이트 쪽 상태로 보인다(추론: 조건을 다 바꿔도 모두 0건). **모든 검색어가 0건이면 함정으로 보고 시간을 두고 다시 시도하며, 그 상태에서는 "판례 없음"으로 판단하지 않는다.** 상세 페이지 본문이 평소보다 크게 짧아도 같은 신호다.
 
 **⚠️ 구문 검색이 안 된다 (검색어를 좁혀도 건수가 안 줄어든다)**: 법고을은 검색어를 단어로 쪼개 OR로 묶는다. "사용승인 취소"와 "사용승인취소"가 똑같이 2,784건이고, 큰따옴표로 묶으면 0건이 된다 (2026-09-04 확인). 검색어를 길게 써서 좁히려는 시도는 헛수고이고, 오히려 관련 없는 판례가 섞여 들어온다. 좁히는 수단은 아래 상세검색 파라미터와 사후 걸러내기 두 가지다.
 

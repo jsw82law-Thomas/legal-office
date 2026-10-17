@@ -172,7 +172,7 @@
    - 검색창은 페이지에 3개 존재 (`#search_txt` 메인 / `#search_again_txt` 결과 내 재검색 / `#search_txt_detail` 상세검색) — **메인 `#search_txt`를 지정**해서 입력
    - `fill`은 기존 값을 지우고 넣으므로 앞 검색어가 이어붙지 않는다. (Playwright `browser_type`은 이어붙였다. 2026-09-04에 `배임수재권리금 회수 방해`가 된 사고)
    - Aside의 `#btn_search` `click()`은 시간 초과 없이 된다(2026-09-16, UI 검색 61건). Playwright MCP의 `browser_click` 5초 시간 초과 증상은 Aside에 없다
-   - 클릭이 무반응이면 `await p1.locator('#search_txt').press('Enter')`를 시도한다(Aside에서 법고을 Enter 제출은 아직 돌려 보지 않았다. 대법원 포털에서는 `press('Enter')`가 됐다). 문헌 페이지에서 Enter 무반응이 2026-08-09에 확인된 적 있으므로 둘 중 되는 쪽을 쓴다)
+   - 클릭이 무반응이면 `await p1.locator('#search_txt').press('Enter')`로 제출한다. **Aside에서는 Enter 제출도 된다**(2026-10-17 데스크톱 확인: 판례 화면 "배임수재" 394건, 같은 탭 결과 화면에서 `fill`로 바꿔 넣은 "권리금 회수 방해" 63건(앞 검색어가 남지 않음), 문헌 화면 "배임수재" 209건. 셋 다 `/get/list?...` 주소로 이동하고 "총 N건"이 떴다). 2026-08-09 Playwright에서 겪은 문헌 화면 Enter 무반응은 Aside에서 재현되지 않았다
 4. 검색 성공 판정: URL이 `/get/list?search_txt=...`로 바뀌고 "총 N건" 표시. 재검색도 `#search_txt`에 `fill`로 넣는다.
 5. **문헌 병행**: 판례 수집 후 문헌 탭으로 이동해 같은 키워드 검색. 탭 링크에 검색어가 승계되는 경우도 있으나 **보장되지 않으므로** 문헌 페이지에서 재검색하는 것이 안전.
 6. 판례 하위 탭: 판례·특허법원주요판결·헌법재판소판례·전국법원주요판결·영문판례·중문판례

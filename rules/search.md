@@ -113,7 +113,7 @@
 | `browser_type(text)` | `await p1.locator('#search_txt').fill('검색어')`. `fill`은 기존 값을 지우고 넣는다 |
 | `browser_wait_for(text)` | `await p1.waitForSelector(sel)` 또는 `sleep(1000)` 폴링. **`waitForFunction`은 없다** |
 | `browser_tabs` | `tabs` 배열, `openTab`/`closeTab`. 호출 사이에 탭과 변수가 유지된다 |
-| `browser_network_requests` | 대응 도구 없음. 필요하면 `p1.evaluate`에서 `fetch`·`XMLHttpRequest`를 가로챈다(엘박스 ①항). 대법원 포털·케이스노트·law.go.kr은 B 경로로 가도 된다 |
+| `browser_network_requests` | 대응 도구 없음. 필요하면 `p1.evaluate`에서 `fetch`를 감싸 요청을 가로챈다(엘박스 ①항, `Request` 객체 본문은 `clone().text()`). 대법원 포털·케이스노트·law.go.kr은 B 경로로 가도 된다 |
 | `browser_take_screenshot` | `display(await p1.screenshot())` |
 
 주의할 것:
@@ -208,7 +208,7 @@
 - **UI 검색 절차(Aside)**: 「검색」 라디오는 `locator('button[role=radio][data-track-props*="search"]').click()`이 시간 초과 없이 된다. 검색어는 `locator('div[contenteditable=true]').first()`를 클릭한 뒤 `fill('검색어')`로 넣는다(`pressSequentially`도 된다. 둘 다 2026-09-16 확인. 첫 시도에서 `fill` 뒤 제출이 안 넘어간 것은 기기 충돌로 세션이 끊긴 탓이었다). 제출은 `evaluate(() => document.querySelector('button[aria-label="제출"]').click())`. 1초 안에 `/task/{id}`로 이동한다.
 - 전문 페이지 상단의 상하심 목록은 「상**•**하위 판결」로 가운뎃점이 U+2022(•)다. 정규식에 `·`(U+00B7)만 넣으면 못 잡는다.
 - 판결 전문은 `evaluate`가 돌려준 문자열을 `console.log`로 받는다.
-- Aside에는 `browser_network_requests`에 해당하는 도구가 없다. 미확인 API type 값을 알아내는 방법은 아래 "type 값이 미확인인 카테고리"에 적었다.
+- Aside에는 `browser_network_requests`에 해당하는 도구가 없다. 새 API type 값을 알아내는 방법은 아래 "새 type 값·옵션 값을 알아내는 방법"에 적었다.
 
 **⚠️ 2026-09-09 사이트 개편 확인**: 종전 `https://lbox.kr/v2/search/...?query=` URL은 모두 "존재하지 않거나 삭제된 페이지"로 떨어진다. 검색은 홈 화면의 통합 입력창(모드: 자동·검색·질의·문서)에서 「검색」 모드로 실행되며, 결과는 `/task/{id}` 작업 페이지에 판례·결정례·유권해석·주석·실무서·법령·행정규칙·자치법규·내규·지침·논문·법률칼럼 탭으로 나온다. 아래 API·URL은 그날 랩탑(THOMAS_LT)에서 Playwright로 검증했고, 2026-09-16 데스크톱 Aside에서 다시 확인했다.
 
@@ -225,16 +225,25 @@ const r = await fetch('/gw/research/api/v1/search', {method:'POST',
 const j = await r.json();   // j.count, j.result[]
 ```
 
-| `type` 값 | 카테고리 | 결과 항목의 주요 필드 |
-|---|---|---|
-| `PRECEDENT` | 판례 | `mainTitle`(법원·선고일·사건번호·죄명), `snippet`(`<b>` 강조 포함), `textSubInfo.id`(예: `인천지방법원부천지원-2014고합271`), `textSubInfo.confirmed_info`(상급심 사건번호·결과) |
-| `COMMENTARY` | 주석·실무서 | `documentId`, `mainTitle`(절 제목), `bookName`, `snippet` |
-| `JOURNAL_KCI` | 논문(KCI) | `mainTitle`, `authors`, `journal`, `publisher`, `url`(KCI), `hasPdf`. 이 유형은 `requiresCorrection:false`로 보낸다 |
-| `LEGAL_COLUMN` | 법률칼럼 | |
-| `INTERPRETATION` | 유권해석 | |
+**type 값 전체 (2026-10-17 데스크톱 Aside에서 결과 탭 요청을 가로채 확인하고 API 직접 호출로 검증)**. 아래 `options`가 붙은 유형은 `options`를 빼면 400이다(`STATUTE`를 `options` 없이 보내 400이 난 것을 확인. 예전에 `STATUTE`를 400으로 적은 원인으로 보임(추론: 2026-09-09 기록에 options를 붙였다는 기재가 없음)).
 
-- `BOOK`·`REFERENCE`·`PAPER`·`STATUTE`·`TRIAL_DECISION`은 400(INVALID_INPUT). 법령·결정례·행정규칙의 type 값은 미확인이다.
-- **type 값이 미확인인 카테고리 (Aside 방법은 미검증)**: UI 검색으로 `/task/{id}` 결과 페이지를 연 뒤, `p1.evaluate` 안에서 `window.fetch`와 `XMLHttpRequest.prototype.send`를 감싸 `gw/research`로 가는 요청 본문을 `window.__lboxReq` 배열에 모으고, 해당 탭을 JS `click()`으로 눌러 그 배열을 읽는다. 이 방법은 아직 실제로 돌려 보지 않았다. 처음 쓸 때 요청이 잡히는지 확인하고 결과를 이 항목에 적는다. 요청이 잡히지 않으면 그 카테고리는 API 대신 결과 탭 화면의 `innerText`를 읽어 수집한다.
+| `type` 값 | 카테고리(결과 탭) | 추가로 보낼 값 | 결과 항목의 주요 필드 |
+|---|---|---|---|
+| `PRECEDENT` | 판례 | | `mainTitle`(법원·선고일·사건번호·죄명), `snippet`(`<b>` 강조 포함), `textSubInfo.id`(예: `인천지방법원부천지원-2014고합271`), `textSubInfo.confirmed_info`(상급심 사건번호·결과) |
+| `DECISION` | 결정례 | | `documentId`, `mainTitle`, `snippet`, `documentPageType`, `textSubInfo`, `isPdfViewer` |
+| `INTERPRETATION` | 유권해석 | | `documentId`, `mainTitle`, `snippet`, `documentPageType`, `textSubInfo`, `isPdfViewer` |
+| `SCHOLAR` | 주석·실무서 | `requiresCorrection:false` | `documentId`, `mainTitle`(절 제목), `snippet`, `textSubInfo`. 화면 탭이 쓰는 값. 예전 값 `COMMENTARY`도 같은 결과(33건 대 33건)를 돌려준다 |
+| `STATUTE` | 법령 | `options:{statuteSearchType:'NAME', statuteStatuses:['CURRENT']}` | `statuteName`, `statuteNameShort`, `statuteType`, `responsibleAgency`, `precedentCount`, `children` |
+| `STATUTE_ADMIN` | 행정규칙 | `options:{statuteAdminSearchType:'NAME', statuteAdminStatuses:['CURRENT']}` | `docGroupId`, `statuteName`, `fullStatuteType`, `responsibleAgency`, `children` |
+| `STATUTE_ORDIN` | 자치법규 | `options:{statuteOrdinSearchType:'NAME', statuteOrdinStatuses:['CURRENT']}` | `docGroupId`, `statuteName`, `fullStatuteType`, `responsibleAgency`, `children` |
+| `RULES` | 내규·지침 | `options:{searchType:'NAME', isCurrent:true}` | `title`, `org`, `children` |
+| `JOURNAL` | 논문 | `requiresCorrection:false` | `docId`, `paperId`, `title`, `subTitle`, `authors`, `snippet`, `journalName`, `publicationYear`, `volumeNumber`. 화면 탭이 쓰는 값 |
+| `JOURNAL_KCI` | 논문(KCI) | `requiresCorrection:false` | `url`(KCI), `title`, `authors`, `publisher`, `journal`, `publicationDate`, `hasPdf`. 화면 탭은 이 값을 쓰지 않는다. 같은 검색어로 `JOURNAL` 17,604건, `JOURNAL_KCI` 39,729건이라 수록 범위가 다르다. 둘이 어떻게 다른지는 미확인이므로 논문은 두 값을 모두 돌린다 |
+| `LEGAL_COLUMN` | 법률칼럼 | | `id`, `title`, `subtitle`, `publishedAt`, `authors`, `categories`, `keywords`, `institution` |
+
+- `BOOK`·`REFERENCE`·`PAPER`·`TRIAL_DECISION`은 400(INVALID_INPUT, 2026-09-09).
+- 법령·행정규칙·자치법규·내규·지침의 `searchType` 값 `NAME`은 화면의 기본 검색 범위 "법규명"이다(추론: 아래 "검색 범위 전환"의 기본값이 "법규명"이고, 탭을 처음 눌렀을 때 보낸 값이 `NAME`). "조문제목·내용" 범위에 해당하는 값은 아직 잡지 않았다. 필요하면 아래 방법으로 그 체크박스를 누른 뒤의 요청을 잡는다.
+- **새 type 값·옵션 값을 알아내는 방법 (2026-10-17 Aside에서 검증)**: Aside에는 `browser_network_requests`에 해당하는 도구가 없으므로 페이지의 `fetch`를 감싼다. 엘박스 앱은 `fetch`에 **`Request` 객체**를 넘기므로 `init.body`가 비어 있다. `input instanceof Request`이면 `input.clone().text()`로 본문을 읽어야 한다(처음에 `init.body`만 읽어 본문이 null로 잡혔다). 절차는 ① `/task/{id}` 결과 페이지에서 `p1.evaluate`로 `window.fetch`를 감싸 `gw/research`로 가는 요청의 주소와 본문을 `window.__lboxReq` 배열에 모은다 ② 결과 탭 버튼을 JS `click()`으로 누른다(탭 이름이 왼쪽 메뉴에도 있으면 마지막 요소가 결과 탭이다) ③ 3~4초 뒤 배열을 읽는다. 이미 한 번 불러온 탭은 다시 눌러도 요청이 나가지 않을 수 있다(2026-10-17 판례·법률칼럼 탭에서 요청이 잡히지 않음). `XMLHttpRequest`는 쓰지 않았다.
 - **검색은 구문 검색이 아니다.** "투표위조"가 1,315건, "공직선거법 제249조"가 15,924건처럼 낱말 단위로 넓게 잡히므로, 결과를 페이지 안에서 정규식으로 걸러 관련 건만 반환한다 (snippet에 핵심어가 실제로 든 것만). 주석·실무서는 수록 도서가 한정되어 있어(형법·민법·상법·민사집행법·헌법론 등) 특별법 조문 해설은 없을 수 있다.
 - **판결 전문**: `https://lbox.kr/case/[법원명 공백 없이]/[사건번호]`로 직접 진입 (예: `/case/인천지방법원부천지원/2014고합271`, `/case/대법원/2015도5474`). 법원명에 공백을 넣으면 404. 진입 후 `p1.evaluate`로 `document.body.innerText`를 받아 `console.log`로 꺼낸다. 본문은 좌측 메뉴·작업 목록 뒤, 「새 작업」 앞에 있다.
 - 판결 페이지 상단의 「상·하위 판결」에 1심·항소심·상고심 사건번호와 결과(항소기각·상고기각 등)가 있어 상하심을 바로 잇는다.

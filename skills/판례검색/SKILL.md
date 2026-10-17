@@ -58,7 +58,7 @@ allowed-tools: mcp__korean-law__search_decisions, mcp__korean-law__get_decision_
 핵심 흐름 요약:
 
 1. **브라우저 경로 확인** (플레이북 0단계): Aside가 기본, 없으면 Chrome+Playwright(포트 9222). 둘 다 안 되면 1차 결과만으로 진행하고 결과에 "⚠️ 2차 보충 검색 미실행 (브라우저 미연결)" 표시.
-2. **엘박스(lbox.kr)**: `https://lbox.kr/v2/search/case?query=[키워드 또는 사건번호]`로 직접 진입 → 스냅샷 → 상세 진입 → 판시사항·판결요지 원문 수집
+2. **엘박스(lbox.kr)**: 모든 PC에서 쓴다(새로 로그인하기 전에 다른 PC의 엘박스 탭을 닫아 달라고 사용자에게 알린다). lbox.kr 탭 안에서 내부 API `POST /gw/research/api/v1/search`를 `fetch`로 불러 검색 → 판결 전문은 `https://lbox.kr/case/[법원명(공백 없음)]/[사건번호]`로 진입 → 판시사항·판결요지 원문 수집. 종전 `/v2/search/...` 주소는 2026-09-09 사이트 개편으로 없어졌다. 절차 전체는 플레이북 ①항
 3. **대법원 포털**: 엘박스에서 못 찾은 경우. SPA이므로 검색창에 입력해 검색한다(Aside `fill`, Playwright `browser_type`)
 4. **케이스노트**: `https://casenote.kr/search/?q=[키워드]` 또는 `https://casenote.kr/[법원명]/[사건번호]` 직접 진입
 5. **법령 보충**: law.go.kr `https://www.law.go.kr/법령/[법령명]/[제N조]`

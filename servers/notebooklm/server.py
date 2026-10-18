@@ -504,7 +504,8 @@ async def nlm_add_source(
       - text: 본문 텍스트. title 필수
       - drive: 구글 드라이브 공유 주소 또는 파일 ID(링크로 가져오기). Docs·Sheets·Slides는 주소로 유형을 알아내고,
         drive.google.com/file/d/… 는 mime_type을 주지 않으면 PDF로 본다. 응답의 mime_note로 추정 근거를 알린다
-      - drive_file: 드라이브 주소 또는 ID. 파일을 내려받아 다시 올린다(유형을 모르는 파일용. drive가 실패하면 이쪽)
+      - drive_file: 드라이브 주소 또는 ID. 파일을 내려받아 다시 올린다(유형을 모르는 이진 파일용). Google Docs에
+        쓰면 드라이브가 HTTP 500을 돌려줬다(2026-10-18) — Docs·Sheets·Slides·PDF는 drive로 올린다
 
     올린 뒤에는 nlm_list_sources로 들어갔는지 확인하고, 사건 폴더가 있으면 notebook.json의
     source_count·source_ids를 갱신한다(CLAUDE.md "NLM 소스 갱신").

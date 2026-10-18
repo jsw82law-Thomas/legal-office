@@ -128,7 +128,7 @@
 - CLI `aside repl "..."`는 한 번 실행하면 세션이 닫히고 탭도 닫힌다. 다단계 조작은 MCP 도구로 한다.
 - `annotatedScreenshot(p1)`(ref 번호가 붙은 캡처)은 법고을에서 3번 중 2번 CDP 시간 초과였다(2026-10-18). 쓰지 않는다.
 - REPL 전역 `fetch()`(탭 밖 쿠키 포함 요청)로 법고을 목록을 받으면 "총 0건"만 왔다(2026-10-18). 다만 그 시각 법고을이 탭 안 검색도 전부 0건이었으므로 확정하지 못했다. 목록·상세는 탭 안 `p1.evaluate`의 `fetch`로 받는다.
-- `aside guide repl`은 `page.evaluate()`를 피하고 `snapshot()`으로 읽으라고 하지만, 법고을·엘박스는 `evaluate` 안 `fetch`+`DOMParser`가 검증된 방식이고 토큰도 적다. 안내문보다 이 플레이북을 따른다. Aside 내장 사이트 스킬(`aside skills list`)은 Gmail·Slack·Notion·Google·YouTube·LinkedIn뿐이라 법률 사이트용은 없다. `~/${CLAUDE_PLUGIN_ROOT}/skills/aside-browser/SKILL.md`는 `aside guide`를 읽으라는 입구 한 장이다.
+- `aside guide repl`은 `page.evaluate()`를 피하고 `snapshot()`으로 읽으라고 하지만, 법고을·엘박스는 `evaluate` 안 `fetch`+`DOMParser`가 검증된 방식이고 토큰도 적다. 안내문보다 이 플레이북을 따른다. Aside 내장 사이트 스킬(`aside skills list`)은 Gmail·Slack·Notion·Google·YouTube·LinkedIn뿐이라 법률 사이트용은 없다. `~/.claude/skills/aside-browser/SKILL.md`는 `aside guide`를 읽으라는 입구 한 장이다.
 - **`repl` 조작은 Aside 크레딧을 쓰지 않는다** (2026-09-16 확인: 법고을·엘박스·케이스노트·대법원 포털 검색을 20회 넘게 돌린 뒤 Settings > Plan & Usage가 "100% remaining, 0 credits"). 크레딧을 쓰는 것은 `mcp__aside__exec`(Aside 에이전트 위임, Aside AI 챗)뿐이다. `exec`가 모은 내용은 `repl`로 원문을 확인한 뒤에만 쓴다(위 "외부 인터넷 자료 수집은 Aside가 기본"). 잔량은 `chrome-extension://fjdhphbdlfjogobdofoaagnlnkoibdge/main.html#/u/0/settings/billing`을 열어 읽는다.
 
 ### 공통 수칙

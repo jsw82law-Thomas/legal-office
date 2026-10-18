@@ -135,7 +135,7 @@ def deny(reason):
 
 
 # ---------------- 법률문서 층(meka-gwak) 측정 기록 ----------------
-MEKA_PY = os.environ.get("MEKA_PYTHON") or "_system/.meka-venv/Scripts/python.exe"
+MEKA_PY = os.environ.get("MEKA_PYTHON") or ".meka-venv/Scripts/python.exe"
 MEKA_CHECK = os.path.join(os.path.expanduser("~"), ".claude", "skills", "meka-gwak", "scripts", "style_check.py")
 LOG_NAME = "_style_log.jsonl"
 MEASURE_CMD = ("`py " + SELF + " measure --file <원고> --domain civil|criminal|administrative "

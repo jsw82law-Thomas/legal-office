@@ -4,7 +4,7 @@
 
 ## 1. 세션 시작 시 output style 질문 (2026-09-18)
 
-`.claude/settings.json`의 SessionStart 훅(`${CLAUDE_PLUGIN_ROOT}/tools/session_start.py`)이 세션마다 상태를 알려 준다. 첫 답변을 내기 전에 반드시 "이 세션에 fluent-korean output style을 적용할까요?"라고 **AskUserQuestion 도구(선택 창)**로 먼저 묻는다. 글로 묻지 않는다. output style 파일은 `_config/output-styles/fluent-korean.md`(snflkd/fluent-korean 원본 그대로)이고, 다른 PC 설정은 `_config/SYNC_PLAN.md` 참조.
+플러그인 SessionStart 훅(`${CLAUDE_PLUGIN_ROOT}/tools/session_start.py`)이 세션마다 상태를 알려 준다. 첫 답변을 내기 전에 반드시 "이 세션에 fluent-korean output style을 적용할까요?"라고 **AskUserQuestion 도구(선택 창)**로 먼저 묻는다. 글로 묻지 않는다. output style 파일은 `${CLAUDE_PLUGIN_ROOT}/output-styles/fluent-korean.md`(snflkd/fluent-korean 원본 그대로)이고, 켜는 방법은 ONBOARDING.md 참조.
 
 ## 2. 문서 작성 전 질문 (2026-09-18, 예외 없음)
 
@@ -19,7 +19,7 @@
 ## 3. 문체 유형별 적용
 
 - **일반**: output style(fluent-korean)만 적용한다. 추가 도구 없음.
-- **법률문서**: `meka-gwak` 스킬(`~/${CLAUDE_PLUGIN_ROOT}/skills/meka-gwak/`)을 문체 층으로 얹는다. 기존 게이트 체계(`${CLAUDE_PLUGIN_ROOT}/rules/writing.md`)는 그대로 두고, 작성 중에는 `style_check.py examples`로 같은 기능의 판결문 예문을 검색해 어휘·절 연결을 참고하며, 저장 전에 `style_check.py check`로 측정 → 퇴고 → `--before`로 재측정한다. 파이썬은 `_system/.meka-venv/Scripts/python.exe`(kiwipiepy 설치본). 분야는 `civil`/`criminal`/`administrative`, 문서 종류는 `complaint`/`brief`/`opinion` 등 실제 역할대로 지정한다. 문장 길이는 참고 수치일 뿐이고 길이 때문에 문장을 나누거나 합치지 않는다.
+- **법률문서**: `meka-gwak` 스킬(`~/.claude/skills/meka-gwak/`)을 문체 층으로 얹는다. 기존 게이트 체계(`${CLAUDE_PLUGIN_ROOT}/rules/writing.md`)는 그대로 두고, 작성 중에는 `style_check.py examples`로 같은 기능의 판결문 예문을 검색해 어휘·절 연결을 참고하며, 저장 전에 `style_check.py check`로 측정 → 퇴고 → `--before`로 재측정한다. 파이썬은 작업 폴더의 `.meka-venv/Scripts/python.exe`(ONBOARDING.md의 meka-gwak 설치 절차로 만든 가상환경). 분야는 `civil`/`criminal`/`administrative`, 문서 종류는 `complaint`/`brief`/`opinion` 등 실제 역할대로 지정한다. 문장 길이는 참고 수치일 뿐이고 길이 때문에 문장을 나누거나 합치지 않는다.
   - **훅이 강제한다(2026-09-26)**: 문체 답만 기록하고 meka-gwak을 적용하지 않은 사고(김포 수사보고) 뒤, 법률문서 유형에서는 `py ${CLAUDE_PLUGIN_ROOT}/tools/style_gate.py measure --file <원고> --domain … --doc-type … --before <퇴고 전 원고>`로 재측정한 기록(`cases/<사건>/workspace/_style_log.jsonl`, 원고 해시)이 있어야 `output/` 쓰기와 `gen_hwpx.py` 실행이 허용된다. 측정 뒤 원고를 고치면 다시 잰다. `--before`는 내용이 다른 이전본이어야 한다. 양식이 있으면 양식 원문 예문도 같은 도구로 재어 기준으로 삼는다(판결문 분포와 개조식 양식은 다르다).
 
 ## 4. 한국어 윤문 스킬 구분 (2026-09-18)

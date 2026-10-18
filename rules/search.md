@@ -4,6 +4,7 @@
 
 - **판례 검색·법리 연구**: 1차 = korean-law API + **법고을(lx.scourt.go.kr) 무조건 병행** → 부족할 때만 2차 보충(엘박스·대법원 포털·케이스노트). 법고을은 판례(하급심 포함)와 문헌(논문·평석·단행본)을 함께 제공하므로 법리 연구 시 학설·문헌 검색까지 수행한다.
 - **법령 조문 확인**: korean-law API 단독 (부족 시 law.go.kr 보충). 법고을 병행 불요.
+- **외부 인터넷 자료 수집은 Aside가 기본 (2026-10-16 사용자 지시)**: 판례·법령 검색뿐 아니라 공개 통계·기관 홈페이지 자료 등 외부 인터넷에서 자료를 모아야 할 때는 Aside를 적극적으로 쓴다. 특히 **Aside AI 챗(`mcp__aside__exec`)을 적극 활용**한다(사용자 지시: "어사이드의 AI 챗 기능을 적극적으로 써서 해봐"). 어디에 무슨 자료가 있는지 찾기, 여러 단계 메뉴를 거쳐 화면을 조회하기, 사이트 구조 파악처럼 탐색이 필요한 일은 `exec`에 맡긴다. 이어서 같은 세션으로 후속 지시를 보낸다(`session_id`). **`exec`가 돌려준 수치·문언·URL을 산출물에 쓰기 전에는 `repl`로 그 페이지를 열어 원문을 직접 확인한다**(원문 대조 원칙). Claude 앱의 내장 브라우저는 Aside를 쓸 수 없을 때의 예비 경로다.
 - 법고을·2차 검색은 브라우저가 필요하다. **법고을·엘박스는 Aside(`mcp__aside__repl`)로만 검색한다 (2026-10-17 사용자 지시).** Aside를 못 쓰면 Playwright로 넘어가지 않고 0단계 A에 따라 사용자에게 Aside 실행·설치를 요청한다. 그래도 안 되면 API 결과만으로 진행하되 결과 보고에 **"⚠️ 법고을 병행 검색 미실행 (Aside 미연결)"** 을 표시한다. 대법원 포털·케이스노트·law.go.kr은 Aside가 기본이고, Aside를 못 쓸 때만 Chrome(디버그 모드)+Playwright MCP를 쓴다.
 - 법고을은 로그인 불요이며 3PC 공통으로 사용한다.
 
@@ -128,7 +129,7 @@
 - `annotatedScreenshot(p1)`(ref 번호가 붙은 캡처)은 법고을에서 3번 중 2번 CDP 시간 초과였다(2026-10-18). 쓰지 않는다.
 - REPL 전역 `fetch()`(탭 밖 쿠키 포함 요청)로 법고을 목록을 받으면 "총 0건"만 왔다(2026-10-18). 다만 그 시각 법고을이 탭 안 검색도 전부 0건이었으므로 확정하지 못했다. 목록·상세는 탭 안 `p1.evaluate`의 `fetch`로 받는다.
 - `aside guide repl`은 `page.evaluate()`를 피하고 `snapshot()`으로 읽으라고 하지만, 법고을·엘박스는 `evaluate` 안 `fetch`+`DOMParser`가 검증된 방식이고 토큰도 적다. 안내문보다 이 플레이북을 따른다. Aside 내장 사이트 스킬(`aside skills list`)은 Gmail·Slack·Notion·Google·YouTube·LinkedIn뿐이라 법률 사이트용은 없다. `~/${CLAUDE_PLUGIN_ROOT}/skills/aside-browser/SKILL.md`는 `aside guide`를 읽으라는 입구 한 장이다.
-- **`repl` 조작은 Aside 크레딧을 쓰지 않는다** (2026-09-16 확인: 법고을·엘박스·케이스노트·대법원 포털 검색을 20회 넘게 돌린 뒤 Settings > Plan & Usage가 "100% remaining, 0 credits"). 크레딧을 쓰는 것은 `mcp__aside__exec`(Aside 에이전트 위임)뿐이다. 검색 규칙에서는 `exec`를 쓰지 않는다(수집 원문을 검증할 수 없다). 잔량은 `chrome-extension://fjdhphbdlfjogobdofoaagnlnkoibdge/main.html#/u/0/settings/billing`을 열어 읽는다.
+- **`repl` 조작은 Aside 크레딧을 쓰지 않는다** (2026-09-16 확인: 법고을·엘박스·케이스노트·대법원 포털 검색을 20회 넘게 돌린 뒤 Settings > Plan & Usage가 "100% remaining, 0 credits"). 크레딧을 쓰는 것은 `mcp__aside__exec`(Aside 에이전트 위임, Aside AI 챗)뿐이다. `exec`가 모은 내용은 `repl`로 원문을 확인한 뒤에만 쓴다(위 "외부 인터넷 자료 수집은 Aside가 기본"). 잔량은 `chrome-extension://fjdhphbdlfjogobdofoaagnlnkoibdge/main.html#/u/0/settings/billing`을 열어 읽는다.
 
 ### 공통 수칙
 

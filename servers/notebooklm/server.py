@@ -456,6 +456,163 @@ async def nlm_list_notebooks() -> str:
 
 
 
+_DRIVE_ID = re.compile(r"(?:/d/|[?&]id=)([A-Za-z0-9_-]{10,})")
+_DRIVE_MIME_BY_URL = (
+    ("docs.google.com/document", "application/vnd.google-apps.document"),
+    ("docs.google.com/spreadsheets", "application/vnd.google-apps.spreadsheet"),
+    ("docs.google.com/presentation", "application/vnd.google-apps.presentation"),
+)
+
+
+def _drive_id(value: str) -> str:
+    """드라이브 공유 주소(…/d/<ID>/…, ?id=<ID>) 또는 ID 자체에서 파일 ID를 뽑는다."""
+    v = value.strip()
+    m = _DRIVE_ID.search(v)
+    if m:
+        return m.group(1)
+    if re.fullmatch(r"[A-Za-z0-9_-]{10,}", v):
+        return v
+    raise ValueError("드라이브 파일 ID를 찾지 못했다: " + value)
+
+
+def _drive_mime(value: str, mime_type: str) -> tuple[str, str]:
+    if mime_type:
+        return mime_type, "지정한 값"
+    for key, mt in _DRIVE_MIME_BY_URL:
+        if key in value:
+            return mt, "주소로 추정"
+    return "application/pdf", "기본값(PDF). 다른 유형이면 mime_type을 지정"
+
+
+@mcp.tool()
+@_retry_on_auth_error
+async def nlm_add_source(
+    notebook_id: str,
+    kind: str,
+    value: str,
+    title: str = "",
+    mime_type: str = "",
+    wait: bool = True,
+    wait_timeout: int = 180,
+) -> str:
+    """노트북에 소스를 올린다. 노트북 내용을 바꾸는 도구이므로, 실행 전에 사용자에게
+    어느 노트북에 무엇을 올리는지 알리고 승인을 받는다(2026-10-18 도입).
+
+    kind 별 value:
+      - file: 로컬 파일 경로(PDF·DOCX·TXT·이미지 등. HWPX는 PDF로 바꿔 올린다). mime_type을 비우면 확장자로 추정
+      - url: 웹 주소
+      - text: 본문 텍스트. title 필수
+      - drive: 구글 드라이브 공유 주소 또는 파일 ID(링크로 가져오기). Docs·Sheets·Slides는 주소로 유형을 알아내고,
+        drive.google.com/file/d/… 는 mime_type을 주지 않으면 PDF로 본다. 응답의 mime_note로 추정 근거를 알린다
+      - drive_file: 드라이브 주소 또는 ID. 파일을 내려받아 다시 올린다(유형을 모르는 파일용. drive가 실패하면 이쪽)
+
+    올린 뒤에는 nlm_list_sources로 들어갔는지 확인하고, 사건 폴더가 있으면 notebook.json의
+    source_count·source_ids를 갱신한다(CLAUDE.md "NLM 소스 갱신").
+
+    Args:
+        notebook_id: 노트북 ID
+        kind: file | url | text | drive | drive_file
+        value: kind에 따른 값(경로·주소·본문·드라이브 주소/ID)
+        title: 소스 제목(text는 필수, 나머지는 비우면 파일명·원제목)
+        mime_type: file·drive에서 유형을 직접 지정할 때
+        wait: 처리가 끝나(READY) 돌아올 때까지 기다릴지
+        wait_timeout: 기다리는 최대 초
+    """
+    client = await _get_client()
+    kind = kind.strip().lower()
+    t = title.strip() or None
+    out: dict = {"kind": kind}
+    if kind == "file":
+        p = Path(value).expanduser()
+        if not p.is_file():
+            return json.dumps({"error": "파일이 없다: " + str(p)}, ensure_ascii=False)
+        src = await client.sources.add_file(
+            notebook_id, p, mime_type or None, wait=wait, wait_timeout=wait_timeout, title=t)
+    elif kind == "url":
+        src = await client.sources.add_url(
+            notebook_id, value.strip(), wait=wait, wait_timeout=wait_timeout, title=t)
+    elif kind == "text":
+        if not t:
+            return json.dumps({"error": "text 소스는 title이 필요하다"}, ensure_ascii=False)
+        src = await client.sources.add_text(
+            notebook_id, t, value, wait=wait, wait_timeout=wait_timeout)
+    elif kind == "drive":
+        fid = _drive_id(value)
+        mt, why = _drive_mime(value, mime_type)
+        out.update({"drive_file_id": fid, "mime_type": mt, "mime_note": why})
+        src = await client.sources.add_drive(
+            notebook_id, fid, t or fid, mime_type=mt, wait=wait, wait_timeout=wait_timeout)
+    elif kind == "drive_file":
+        fid = _drive_id(value)
+        out["drive_file_id"] = fid
+        src = await client.sources.add_drive_file(
+            notebook_id, fid, title=t, wait=wait, wait_timeout=wait_timeout)
+    else:
+        return json.dumps({"error": "kind는 file | url | text | drive | drive_file 중 하나"}, ensure_ascii=False)
+    out["source"] = _format_source(src)
+    out["note"] = ("nlm_list_sources로 소스가 들어갔는지 확인하고, 사건 폴더의 notebook.json "
+                   "source_count·source_ids를 갱신한다. is_ready가 false면 처리 중이다.")
+    return json.dumps(out, ensure_ascii=False, indent=2)
+
+
+@mcp.tool()
+@_retry_on_auth_error
+async def nlm_create_notebook(title: str) -> str:
+    """새 NotebookLM 노트북을 만든다(2026-10-18 도입). 사용자 승인 뒤에만 쓴다.
+    만든 뒤 사건 폴더의 notebook.json에 ID를 적는다(${CLAUDE_PLUGIN_ROOT}/rules/structure.md).
+
+    Args:
+        title: 노트북 이름
+    """
+    client = await _get_client()
+    nb = await client.notebooks.create(title)
+    return json.dumps(
+        {"id": nb.id, "title": nb.title,
+         "created_at": nb.created_at.isoformat() if nb.created_at else None},
+        ensure_ascii=False, indent=2)
+
+
+CASES_DIR = Path(os.environ.get("NLM_CASES_DIR", r"cases"))
+
+
+def _registered_case_of(notebook_id: str) -> str | None:
+    """사건 폴더의 notebook.json에 등록된 노트북이면 그 폴더 이름을 돌려준다."""
+    if not CASES_DIR.is_dir():
+        return None
+    for nb_json in CASES_DIR.glob("*/notebook.json"):
+        try:
+            if json.load(open(nb_json, encoding="utf-8")).get("notebook_id") == notebook_id:
+                return nb_json.parent.name
+        except Exception:
+            continue
+    return None
+
+
+@mcp.tool()
+@_retry_on_auth_error
+async def nlm_delete_notebook(notebook_id: str, confirm_title: str) -> str:
+    """노트북을 통째로 지운다(2026-10-18 도입, 되돌릴 수 없음). 사용자 승인 뒤에만 쓴다.
+
+    보호 장치: ① 사건 폴더(cases/*/notebook.json)에 등록된 노트북은 거부한다
+    ② confirm_title이 노트북의 현재 제목과 한 글자도 다르지 않아야 지운다.
+
+    Args:
+        notebook_id: 지울 노트북 ID
+        confirm_title: 그 노트북의 제목을 그대로 다시 입력
+    """
+    client = await _get_client()
+    case = _registered_case_of(notebook_id)
+    if case:
+        return json.dumps({"error": f"사건 폴더 '{case}'에 등록된 노트북이라 지우지 않는다"}, ensure_ascii=False)
+    nb = next((n for n in await client.notebooks.list() if n.id == notebook_id), None)
+    if nb is None:
+        return json.dumps({"error": "그 ID의 노트북이 없다"}, ensure_ascii=False)
+    if nb.title != confirm_title:
+        return json.dumps({"error": "confirm_title이 노트북 제목과 다르다", "actual_title": nb.title}, ensure_ascii=False)
+    await client.notebooks.delete(notebook_id)
+    return json.dumps({"deleted": notebook_id, "title": nb.title}, ensure_ascii=False)
+
+
 if __name__ == "__main__":
     if sys.platform == "win32":
         asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())

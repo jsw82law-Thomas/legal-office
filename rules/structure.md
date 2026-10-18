@@ -62,7 +62,7 @@ cases\[사건명]\
 → `사건생성` 스킬 자동 실행 (기본: NLM 연결형)
 → 절차: ① 사용자가 NotebookLM에 노트북 생성·자료 업로드 (안 되어 있으면 안내)
         ② cases\[이름]\ 생성: templates\, output\ 폴더만
-        ③ `nlm_list_notebooks`로 노트북 매칭 → notebook.json 생성
+        ③ `nlm_list_notebooks`로 노트북 매칭 → notebook.json 생성 (맞는 노트북이 없으면 사용자 승인 뒤 `nlm_create_notebook`으로 만들고, 자료는 `nlm_add_source`로 올릴 수 있다 — 2026-10-18)
         ④ strategy.md 구축 제안 (${CLAUDE_PLUGIN_ROOT}/rules/strategy.md)
 → 민사/형사 구분은 폴더가 아닌 strategy.md·노트북 내용으로 관리한다.
 → "NLM 없이 로컬로" 지시 시에만 로컬 자료형 구조 생성

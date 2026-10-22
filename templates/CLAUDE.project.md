@@ -29,12 +29,12 @@
 - 사건 데이터는 이 작업 폴더의 `cases\` 아래에만 둔다. 플러그인 폴더는 수정하지 않는다.
 
 ## 아키텍처
-- **자료 검토**: NotebookLM이 1차 소스. 사건 폴더에 `notebook.json`이 있으면 NotebookLM MCP 도구(`nlm_ask` 등)로 증거·서면을 직접 조회. 없으면 input\ 직접 읽기로 폴백
+- **자료 검토 (2026-10-22 개편)**: 사건 자료는 이 PC의 파일을 직접 읽는다. 사건 폴더 `sources.json`(자료 목록, 큰 원본은 경로만)에 등록하고 플러그인 루트의 `tools/preprocess.py`로 쪽별 텍스트(스캔은 Windows 내장 OCR)와 표·사진 쪽 확인용 PDF를 만든다. 조회는 위치 특정 → 낱말 검색 → 해당 쪽 텍스트 → 숫자·이름·인용·쪽 번호는 원본 쪽 그림 대조(`preprocess.py --page`). NotebookLM은 사용자가 지시할 때만 보조
 - **전략 참조**: 사건당 `strategy.md` 1개 파일. 쟁점별 유불리·승부처·무기·공백 등 전략적 판단만 기록
 - **공방 기록**: 사건당 `record.md` — 서면 연표·주장-반박 스레드·미반박 과제 (`사건정리` 스킬이 관리)
-- **서면 작성**: 메인 단일 컨텍스트 + 게이트 11개. NotebookLM 반복 상세화 원칙 적용
+- **서면 작성**: 메인 단일 컨텍스트 + 게이트 11개. 자료 확인 원칙(상세화) 적용
 - **요지·본문 대조 (2026-10-02)**: 요지·개요가 있는 산출물은 저장 전에 요지·소결과 본문의 범죄명(쟁점)·결론을 양방향으로 대조하고, 근거 판례가 없는 착안은 지운다. 플러그인 루트의 `rules/writing.md` 게이트 8의2. 훅(`tools/summary_gate.py`)이 대조 기록(`workspace/04c_summary_match.md`)과 원고 해시가 없는 `output/` 쓰기·한글 생성을 막는다
-- **원본 대조**: NLM 답변을 서면에 옮길 때 금액·날짜·문언·인용은 ① `nlm_find_in_source`로 NLM 텍스트와 대조하고 ② 그래도 부족할 때만 사용자에게 외부 원본을 요청해 대조하며 ③ `workspace/04b_source_check.md`에 기록한다(게이트 10). 플러그인 훅 `source_gate.py`가 기록 없는 `output/` 쓰기를 막는다. 상세는 `rules/writing.md` "원본 대조 원칙"
+- **원본 대조**: 서면에 옮기는 금액·날짜·이름·문언·인용은 ① 전처리 텍스트와 대조하고 ② 스캔·표·사진에서 온 것은 원본 쪽 그림으로 대조하며 ③ 그래도 판독되지 않을 때만 사용자 확인을 받고 ④ `workspace/04b_source_check.md`에 기록한다(게이트 10). 플러그인 훅 `source_gate.py`가 기록 없는 `output/` 쓰기를 막는다. 상세는 `rules/writing.md` "원본 대조 원칙"
 
 ## 규칙 파일 참조
 
@@ -70,5 +70,5 @@
 
 ## Python 실행 환경
 - 실행: `py` 런처 (Python 3.11 이상)
-- 필수 패키지: lxml, notebooklm-py(0.8.0 이상)
-- 전처리 도구 (HWPX·PDF·DOCX → 텍스트): 플러그인 루트의 `tools/preprocess.py` (notebook.json 없는 사건의 폴백용)
+- 필수 패키지: lxml, pymupdf, Pillow, numpy (NotebookLM을 보조로 쓰려면 notebooklm-py 0.8.0 이상). 스캔 OCR은 Windows 한국어 OCR(`Windows.Media.Ocr`, 언어 ko)
+- 자료 목록·텍스트 도구: 플러그인 루트의 `tools/preprocess.py` (자료 등록, 쪽별 텍스트·OCR, 표·사진 확인용 PDF, `--page`로 원본 쪽 그림). OCR 스크립트는 `tools/ocr/`

@@ -18,7 +18,7 @@
 ## 보존되는 기능 (HWPX 관련)
 
 - **hwpxskill-main 스킬**: 범용 HWPX 읽기·편집 스킬. 다른 용도(HWPX 파일 조회·분석)로 활용 가능.
-- **`${CLAUDE_PLUGIN_ROOT}/tools/preprocess.py`**: HWPX·PDF·DOCX 파일을 텍스트로 추출하는 전처리 도구. `notebook.json`이 없는 사건에서 input 파일을 읽을 때 쓴다. 보존.
+- **`${CLAUDE_PLUGIN_ROOT}/tools/preprocess.py`**: 사건 자료 목록(`sources.json`)과 쪽별 텍스트(스캔은 OCR)를 만드는 도구(2026-10-22 개편, `${CLAUDE_PLUGIN_ROOT}/rules/structure.md` '사건 자료 준비'). 보존.
 
 ## 사용자 실무 시나리오
 

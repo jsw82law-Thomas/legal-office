@@ -23,11 +23,12 @@ allowed-tools: Read, Write, Glob, Bash, AskUserQuestion
 py --version
 ```
 - 3.11 이상 필요. `py` 런처가 없으면 python.org 설치 안내 (설치 시 "py launcher" 포함).
-- 패키지 확인: `py -m pip show lxml notebooklm-py winotify` 
-  - lxml: 전처리 도구용 (필수)
-  - notebooklm-py: **0.8.0 이상 필수** (인증 자가 회복 체계가 이 버전부터 완비)
+- 패키지 확인: `py -m pip show lxml pymupdf Pillow numpy python-docx notebooklm-py winotify` 
+  - lxml·pymupdf·Pillow·numpy·python-docx: 자료 텍스트 도구(`tools/preprocess.py`·`tools/ocr/`)용 (필수)
+  - notebooklm-py: NotebookLM을 보조로 쓸 때만 (선택, 0.8.0 이상)
   - winotify: 완료 알림용 (선택 — 없어도 PowerShell 폴백 동작)
-- 미설치 시 안내: `py -m pip install lxml winotify "notebooklm-py[headless,browser]"`
+- 미설치 시 안내: `py -m pip install lxml pymupdf Pillow numpy python-docx winotify` (NotebookLM을 쓰려면 `"notebooklm-py[headless,browser]"` 추가)
+- **Windows 한국어 OCR 확인 (필수, 2026-10-22)**: `powershell -NoProfile -Command "[Windows.Media.Ocr.OcrEngine,Windows.Foundation,ContentType=WindowsRuntime] | Out-Null; [Windows.Media.Ocr.OcrEngine]::AvailableRecognizerLanguages | % LanguageTag"` 결과에 `ko`가 있어야 한다. 없으면 Windows 설정 → 시간 및 언어 → 언어 → 한국어 → 언어 옵션에서 '광학 문자 인식(OCR)'을 설치하도록 안내
 
 ### 2. Node.js / npx
 ```
@@ -40,11 +41,11 @@ npx --version
 - `korean-law` — 스모크 테스트: `search_law`로 "민법" 검색 (1건이라도 반환되면 정상)
 - `kordoc` — 도구 목록 존재 확인
 - `playwright` — 도구 목록 존재 확인 (실제 검색은 Chrome 디버그 모드 실행 후 가능함을 안내)
-- `notebooklm` — 스모크 테스트: `nlm_list_notebooks` (아래 4번 로그인 완료 후)
+- `notebooklm` — (선택, 보조) 스모크 테스트: `nlm_list_notebooks` (아래 4번 로그인 완료 후)
 
 플러그인 설치 직후라면 MCP 서버는 **Claude Code 재시작 후** 로드된다. 도구가 안 보이면 재시작을 먼저 안내한다.
 
-### 4. NotebookLM 로그인 (각자 Google 계정)
+### 4. NotebookLM 로그인 (선택 — 2026-10-22부터 보조 수단. 사용자가 원할 때만)
 스토리지 파일 존재 확인: `%USERPROFILE%\.notebooklm\profiles\default\storage_state.json`
 
 없으면 로그인 절차 안내:

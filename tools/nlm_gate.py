@@ -1,5 +1,13 @@
 # -*- coding: utf-8 -*-
 """
+자료 확인 게이트 + NLM 질의 강제 게이트.
+
+2026-10-22 개편: 사건 자료는 이 PC의 파일을 직접 읽는 것이 기본형이 되었다(sources.json, preprocess.py).
+sources.json이 있는 사건은 write 게이트가 ① 모든 자료의 텍스트가 만들어졌는지 ② 증거 전수 점검표
+(workspace/01_evidence_audit.md) 행 수가 자료 수 이상인지를 본다. 아래의 NotebookLM 관련 동작은
+NotebookLM을 보조로 쓸 때(사용자 지시)와 sources.json이 없는 옛 NLM 연결 사건에만 적용된다.
+파일 이름은 훅 설정(.claude/settings.json·배포본 hooks.json)이 가리키므로 바꾸지 않는다.
+
 NLM 질의 강제 게이트 (2026-09-24 사용자 지시, 재발 방지).
 
 계기: 김포 수사보고 개요안을 쓰면서 nlm_ask를 한 번도 쓰지 않고 notebooklm-py
@@ -127,7 +135,36 @@ def audit_rows(case_dir):
     return max(0, len(rows) - 1)  # 머리글 1줄 제외
 
 
+def sources(case_dir):
+    p = os.path.join(case_dir, "sources.json")
+    if not os.path.exists(p):
+        return None
+    try:
+        return json.load(open(p, encoding="utf-8")).get("sources") or []
+    except Exception:
+        return []
+
+
+def local_verdict(case_dir, srcs):
+    """자료 직접 확인형 사건(sources.json): 모든 자료의 텍스트가 있고 증거 전수 점검표가 자료 수만큼 찼는가."""
+    why = []
+    if not srcs:
+        why.append("sources.json에 등록된 자료가 없다")
+    pending = [s.get("id", "?") for s in srcs if s.get("status") != "완료"]
+    if pending:
+        why.append("텍스트를 아직 만들지 않은 자료 %d개(예: %s)" % (len(pending), ", ".join(pending[:3])))
+    rows = audit_rows(case_dir)
+    if rows is None:
+        why.append("workspace/%s(증거 전수 점검, 게이트 2)가 없다" % AUDIT)
+    elif rows < len(srcs):
+        why.append("증거 전수 점검표 행 수 %d < 자료 수 %d" % (rows, len(srcs)))
+    return (not why), "; ".join(why)
+
+
 def verdict(case_dir):
+    srcs = sources(case_dir)
+    if srcs is not None:  # 2026-10-22부터 기본형. NotebookLM은 보조
+        return local_verdict(case_dir, srcs)
     nb = notebook(case_dir)
     if not nb:
         return True, ""
@@ -156,7 +193,13 @@ def verdict(case_dir):
 GATED = re.compile(r"/workspace/(03_outline[^/]*|04[^/]*)$|/output/", re.IGNORECASE)
 
 
-def gate_msg(why):
+def gate_msg(why, case_dir=None):
+    if case_dir and sources(case_dir) is not None:
+        return ("[자료 확인 게이트] 개요·서면을 쓰기 전에 사건 자료를 모두 확인해야 한다. " + why +
+                ". ① `py ${CLAUDE_PLUGIN_ROOT}/tools/preprocess.py <사건 폴더>`로 자료마다 텍스트를 만들고"
+                "(--status 로 상태 확인), ② 자료마다 텍스트를 읽어 workspace/" + AUDIT + " 표(| 소스 | 자료 유형 | "
+                "이 서면 용도 | 미사용 사유 | 핵심 내용 |)를 자료 수만큼 채운 뒤 진행한다(${CLAUDE_PLUGIN_ROOT}/rules/writing.md 전제 원칙). "
+                "상태 확인: `py " + SELF + " check --case <사건 폴더>`.")
     return ("[NLM 질의 게이트] NLM 연결 사건의 개요·서면을 쓰기 전에 노트북 질의를 먼저 해야 한다. " + why +
             ". ${CLAUDE_PLUGIN_ROOT}/rules/writing.md 전제 원칙에 따라 ① 소스마다 source_ids를 지정해 nlm_ask 로 내용을 확인하고"
             "(반복 상세화), ② 그 결과로 workspace/" + AUDIT + " 표(| 소스 | 자료 유형 | 이 서면 용도 | 미사용 사유 | 핵심 내용 |)를 "
@@ -175,7 +218,7 @@ def cmd_bash():
         for m in re.finditer(r"([A-Za-z]:[/\\][^\"']*?/cases/[^/\"']+)", cmd.replace("\\", "/")):
             ok, why = verdict(m.group(1))
             if not ok:
-                deny(gate_msg(why))
+                deny(gate_msg(why, m.group(1)))
                 return
 
 
@@ -198,7 +241,7 @@ def cmd_write():
         return
     ok, why = verdict(case_dir)
     if not ok:
-        deny(gate_msg(why))
+        deny(gate_msg(why, case_dir))
 
 
 SOURCE_MSG = (
@@ -248,6 +291,12 @@ def cmd_log():
 def cmd_check(args):
     case_dir = os.path.abspath(args.case)
     ok, why = verdict(case_dir)
+    srcs = sources(case_dir)
+    if srcs is not None:
+        print("자료 직접 확인형: 자료 %d개 / 텍스트 완료 %d개 / 점검표 행: %s" % (
+            len(srcs), sum(s.get("status") == "완료" for s in srcs), audit_rows(case_dir)))
+        print("통과" if ok else "불통과: " + why)
+        sys.exit(0 if ok else 1)
     nb = notebook(case_dir) or {}
     qs = queried_sources(case_dir)
     if nb.get("source_ids"):

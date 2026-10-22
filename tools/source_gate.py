@@ -2,15 +2,14 @@
 """
 원본 대조 게이트 훅 (2026-09-19 사용자 지시).
 
-NLM 연결 사건(notebook.json 있음)의 최종 서면을 cases/<사건>/output/ 에 쓰기 전에,
+사건 자료가 연결된 사건(sources.json 또는 옛 notebook.json 있음)의 최종 서면을 cases/<사건>/output/ 에 쓰기 전에,
 workspace/04b_source_check.md(원본 대조 기록)가 갖춰져 있는지 확인한다. 규칙 본문은
 ${CLAUDE_PLUGIN_ROOT}/rules/writing.md "원본 대조 원칙"과 게이트 10.
 
 동작
   write   (PreToolUse: Write|Edit|MultiEdit)
-          cases/<사건>/output/ 아래에 쓰려는데 그 사건에 notebook.json이 있고
-          workspace/04b_source_check.md 가 없거나 비어 있으면 막는다.
-          notebook.json이 없는 폴백형 사건은 input/ 원본을 직접 읽으므로 대상이 아니다.
+          cases/<사건>/output/ 아래에 쓰려는데 그 사건에 sources.json(2026-10-22 기본형) 또는
+          notebook.json이 있고 workspace/04b_source_check.md 가 없거나 비어 있으면 막는다.
   check   (Claude가 Bash로 실행) 특정 사건의 기록이 게이트를 통과하는지 미리 본다.
             py source_gate.py check --case <사건 폴더 경로>
 
@@ -47,7 +46,8 @@ def case_dir_of(path: str):
 
 def verdict(case_dir: str):
     """(통과 여부, 사유) — 통과면 사유는 빈 문자열."""
-    if not os.path.exists(os.path.join(case_dir, "notebook.json")):
+    # 자료 직접 확인형(sources.json, 2026-10-22 기본형)과 옛 NLM 연결 사건(notebook.json)이 대상이다
+    if not any(os.path.exists(os.path.join(case_dir, f)) for f in ("sources.json", "notebook.json")):
         return True, ""
     check = os.path.join(case_dir, "workspace", CHECK_FILE)
     if not os.path.exists(check):
@@ -85,10 +85,11 @@ def cmd_write():
     if ok:
         return
     reason = (
-        "[원본 대조 게이트] NLM 연결 사건의 최종 서면을 output/ 에 쓰기 전에 원본 대조 기록이 있어야 한다. "
+        "[원본 대조 게이트] 최종 서면을 output/ 에 쓰기 전에 원본 대조 기록이 있어야 한다. "
         + why + " ${CLAUDE_PLUGIN_ROOT}/rules/writing.md '원본 대조 원칙'(게이트 10)에 따라 workspace/" + CHECK_FILE
-        + " 를 먼저 만든다. 서면에 옮긴 금액·날짜·조항 문언·상대방 서면 인용을 nlm_find_in_source 로 NLM 텍스트와 대조하고, "
-        "부족하면 사용자에게 외부 원본을 요청해 대조한 뒤, 표 '" + HEADER + " NLM 답변 | 대조 소스 | 일치 여부 | 조치 |' 에 "
+        + " 를 먼저 만든다. 서면에 옮긴 금액·날짜·이름·조항 문언·인용을 전처리 텍스트(_text)와 원본 쪽 그림"
+        "(`preprocess.py <사건> --page <자료 ID> <쪽>`)으로 대조하고, 판독이 안 되면 사용자에게 확인을 요청한 뒤, "
+        "표 '" + HEADER + " 전처리 텍스트 | 대조 원본 | 일치 여부 | 조치 |' 에 "
         "항목별로 적는다. 대조할 사실 기재가 정말 없으면 '" + NONE_MARK + ": {사유}' 한 줄을 적는다. "
         "미리 확인하려면 `py " + SELF + " check --case <사건 폴더>`."
     )

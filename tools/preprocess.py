@@ -1,269 +1,365 @@
-"""
-법률 사건 자료 전처리기 (하이브리드)
-- 텍스트 PDF  → .txt 추출
-- 스캔 PDF   → .png 이미지 변환 (Claude Vision이 읽음)
-- Word DOCX  → .txt 추출
-- HWP/HWPX  → .md 변환
-- 이미지 파일 → 그대로 유지
+r"""
+사건 자료 목록과 텍스트 만들기 (2026-10-22 개편: NotebookLM 대신 자료를 직접 읽는 구조)
 
-사용법: python preprocess.py [사건폴더경로]
-예시:   python preprocess.py "cases\2025_임대차"
+사건 자료는 이 PC의 파일을 직접 읽는다. 이 도구는
+  ① 사건 폴더의 sources.json(자료 목록)에 자료를 등록하고 — input\ 아래 파일은 그대로, 수사기록처럼 큰
+     바깥 원본은 복사하지 않고 경로만 적는다
+  ② 자료마다 쪽별 텍스트를 _text\<자료 ID>\ 에 만든다 — 텍스트 PDF는 글자 층을 뽑고, 스캔 PDF·글자 없는
+     쪽은 Windows 내장 한국어 OCR(${CLAUDE_PLUGIN_ROOT}/tools/ocr)로 읽는다. 스캔 PDF는 표·사진 쪽 확인용 PDF도 만든다
+  ③ 원본 대조용으로 원본의 특정 쪽을 그림으로 꺼낸다(원본 대조 1.5층)
+경위·OCR 시험 결과: ${CLAUDE_PLUGIN_ROOT}/tools/ocr/README.md, ${CLAUDE_PLUGIN_ROOT}/rules/structure.md '사건 자료 준비'.
+
+사용
+  py preprocess.py <사건 폴더>                          input\ 파일을 등록하고 텍스트가 없는 자료를 모두 처리
+  py preprocess.py <사건 폴더> --add <파일|폴더> [--group 증거] [--start 기록 시작쪽]
+                                                         바깥 원본을 경로로 등록(복사 안 함). 폴더면 그 안 PDF 전부
+  py preprocess.py <사건 폴더> --only S001,S002          일부 자료만 처리
+  py preprocess.py <사건 폴더> --status                  자료별 텍스트 상태
+  py preprocess.py <사건 폴더> --page S001 130 [--dpi 200]
+                                                         원본 PDF의 130쪽을 그림으로 꺼내 경로를 알려 준다(Read로 연다)
+  py preprocess.py <파일>                               자료 목록 없이 파일 하나만 같은 폴더의 <이름>.txt 로(양식 샘플 등)
+
+만들어지는 것 (사건 폴더 기준)
+  sources.json                  자료 목록(ID·제목·원본 경로·묶음·종류·쪽수·기록 시작쪽·텍스트 상태)
+  _text\<ID>\pNNNN.txt          PDF n쪽의 텍스트(스캔은 OCR, 같은 높이의 줄을 합쳐 문·답·표의 행을 한 줄로)
+  _text\<ID>\all.txt            쪽 머리 '=== <제목> PDF n쪽 (기록 약 m쪽) ===' 를 붙여 이은 전문(검색용)
+  _text\<ID>\tables.json        스캔 PDF의 표·사진 쪽 판정
+  _text\<ID>\표사진_확인용.pdf  표·사진 쪽만 원본 그대로 모은 것(사용자 확인용)
+  _text\_page\                  --page 로 꺼낸 원본 쪽 그림
 """
 
-import sys
+import argparse
+import datetime
+import io
+import json
+import os
+import re
+import shutil
 import subprocess
+import sys
 from pathlib import Path
 
+sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8")
+sys.stderr = io.TextIOWrapper(sys.stderr.buffer, encoding="utf-8")
+
 try:
-    import pdfplumber
-    import fitz  # pymupdf
+    import pymupdf
+except ImportError:
+    import fitz as pymupdf
+
+TOOLS = Path(__file__).resolve().parent
+OCR_DIR = TOOLS / "ocr"
+PY = sys.executable
+BATCH = 40          # 스캔 PDF를 이만큼씩 그림 → OCR → 지움(디스크 절약)
+DPI = 300
+SCAN_CHARS = 30     # 글자 층이 이보다 적은 쪽은 OCR로 읽는다
+RANGE = re.compile(r"\(\s*(\d+)\s*[~\-]\s*(\d+)\s*(?:쪽)?\s*(?:[,，][^)]*)?\)")
+KIND_BY_EXT = {".pdf": "PDF", ".docx": "DOCX", ".hwp": "HWP", ".hwpx": "HWPX",
+               ".jpg": "이미지", ".jpeg": "이미지", ".png": "이미지", ".txt": "텍스트", ".md": "텍스트"}
+
+
+# ──────────────────────────────────────────
+# 자료 목록
+# ──────────────────────────────────────────
+
+def load(case: Path) -> dict:
+    p = case / "sources.json"
+    if p.exists():
+        return json.loads(p.read_text(encoding="utf-8"))
+    return {"version": 1, "sources": []}
+
+
+def save(case: Path, data: dict) -> None:
+    tmp = case / "sources.json.tmp"
+    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    os.replace(tmp, case / "sources.json")
+
+
+def natural_key(p: Path):
+    return [int(t) if t.isdigit() else t for t in re.split(r"(\d+)", p.name)]
+
+
+def record_start(path: Path, pages: int | None, start: int | None):
+    """원본 이름의 '(2~648)' 쪽 범위가 PDF 쪽수와 맞으면 기록 시작쪽으로 쓴다."""
+    if start is not None:
+        return start
+    m = RANGE.search(path.name)
+    if m and pages and int(m.group(2)) - int(m.group(1)) + 1 == pages:
+        return int(m.group(1))
+    return None
+
+
+def register(case: Path, data: dict, files: list[Path], group: str, start: int | None) -> list[str]:
+    known = {s["path"] for s in data["sources"]}
+    added = []
+    for f in files:
+        kind = KIND_BY_EXT.get(f.suffix.lower())
+        if not kind:
+            continue
+        try:  # 사건 폴더 안이면 상대 경로로 적는다(PC마다 드라이브가 달라도 맞게)
+            rel = f.resolve().relative_to(case.resolve()).as_posix()
+        except ValueError:
+            rel = f.resolve().as_posix()
+        if rel in known:
+            continue
+        pages = None
+        if kind == "PDF":
+            with pymupdf.open(str(f)) as d:
+                pages = d.page_count
+        sid = "S%03d" % (len(data["sources"]) + 1)
+        data["sources"].append({
+            "id": sid, "title": f.stem, "path": rel, "group": group, "type": kind, "pages": pages,
+            "record_start": record_start(f, pages, start), "text": "_text/" + sid, "status": "대기",
+            "added": datetime.date.today().isoformat()})
+        known.add(rel)
+        added.append(sid)
+    return added
+
+
+def src_path(case: Path, s: dict) -> Path:
+    p = Path(s["path"])
+    return p if p.is_absolute() else case / p
+
+
+# ──────────────────────────────────────────
+# 텍스트 만들기
+# ──────────────────────────────────────────
+
+def ocr_pages(pdf: Path, pages: list[int], out: Path, detect: bool) -> list[dict]:
+    """PDF의 지정 쪽을 BATCH 쪽씩 그림 → OCR → 줄 맞춤 → (표 판정) → 그림 삭제."""
+    work = out / "_work"
+    results = []
+    for i in range(0, len(pages), BATCH):
+        batch = pages[i:i + BATCH]
+        png, raw = work / "png", work / "raw"
+        for d in (png, raw):
+            shutil.rmtree(d, ignore_errors=True)
+            d.mkdir(parents=True)
+        subprocess.run([PY, str(OCR_DIR / "render.py"), str(pdf), str(png), str(DPI),
+                        ",".join(map(str, batch))], check=True, stdout=subprocess.DEVNULL)
+        subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+                        str(OCR_DIR / "ocr.ps1"), str(png), str(raw)], check=True, stdout=subprocess.DEVNULL)
+        subprocess.run([PY, str(OCR_DIR / "rows.py"), str(raw), str(out)], check=True)
+        if detect:
+            tj = work / "tables.json"
+            subprocess.run([PY, str(OCR_DIR / "detect_tables.py"), str(png), str(raw), str(tj)],
+                           check=True, stdout=subprocess.DEVNULL)
+            results += json.loads(tj.read_text(encoding="utf-8"))
+        print("    OCR %d/%d쪽" % (min(i + BATCH, len(pages)), len(pages)), flush=True)
+    shutil.rmtree(work, ignore_errors=True)
+    return results
+
+
+def write_all(out: Path, s: dict) -> None:
+    rs = s.get("record_start")
+    parts = []
+    for f in sorted(out.glob("p*.txt")):
+        n = int(f.stem[1:])
+        head = "=== %s PDF %d쪽%s ===" % (s["title"], n, " (기록 약 %d쪽)" % (n + rs - 1) if rs else "")
+        parts.append(head + "\n" + f.read_text(encoding="utf-8"))
+    (out / "all.txt").write_text("\n\n".join(parts), encoding="utf-8")
+
+
+def process_pdf(case: Path, s: dict) -> None:
+    pdf, out = src_path(case, s), case / s["text"]
+    out.mkdir(parents=True, exist_ok=True)
+    scan = []
+    with pymupdf.open(str(pdf)) as d:
+        for i, page in enumerate(d, 1):
+            t = page.get_text().strip()
+            if len(t) >= SCAN_CHARS:
+                (out / ("p%04d.txt" % i)).write_text(t, encoding="utf-8")
+            else:
+                scan.append(i)
+    s["ocr_pages"] = len(scan)
+    s["type"] = "스캔PDF" if len(scan) > 0.5 * (s["pages"] or 1) else "텍스트PDF"
+    if scan:
+        print("  글자 층이 없는 %d쪽을 OCR한다" % len(scan), flush=True)
+        tables = ocr_pages(pdf, scan, out, detect=True)
+        (out / "tables.json").write_text(json.dumps(tables, ensure_ascii=False, indent=1), encoding="utf-8")
+        if any(t["class"] in ("표", "사진") for t in tables):
+            review = out / "표사진_확인용.pdf"
+            subprocess.run([PY, str(OCR_DIR / "build_review_pdf.py"), str(pdf), str(out / "tables.json"),
+                            str(review), s["title"], str(s.get("record_start") or 1)],
+                           check=True, stdout=subprocess.DEVNULL)
+            s["review_pdf"] = (Path(s["text"]) / review.name).as_posix()
+            s["table_pages"] = sum(t["class"] == "표" for t in tables)
+            s["photo_pages"] = sum(t["class"] == "사진" for t in tables)
+    write_all(out, s)
+
+
+def process_image(case: Path, s: dict) -> None:
+    img, out = src_path(case, s), case / s["text"]
+    work = out / "_work"
+    shutil.rmtree(work, ignore_errors=True)
+    (work / "png").mkdir(parents=True)
+    with pymupdf.open(str(img)) as d:  # 어떤 형식이든 PNG로 맞춘다
+        d[0].get_pixmap(dpi=DPI).save(str(work / "png" / "p0001.png"))
+    subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+                    str(OCR_DIR / "ocr.ps1"), str(work / "png"), str(work / "raw")], check=True,
+                   stdout=subprocess.DEVNULL)
+    subprocess.run([PY, str(OCR_DIR / "rows.py"), str(work / "raw"), str(out)], check=True)
+    shutil.rmtree(work, ignore_errors=True)
+    write_all(out, s)
+
+
+def process_docx(case: Path, s: dict) -> None:
     from docx import Document
-    from PIL import Image
-except ImportError as e:
-    print(f"[오류] 필요한 라이브러리가 없습니다: {e}")
-    print("실행: pip install pdfplumber pymupdf python-docx Pillow")
-    sys.exit(1)
-
-
-# ──────────────────────────────────────────
-# PDF 처리
-# ──────────────────────────────────────────
-
-def is_scanned_pdf(pdf_path, threshold=50):
-    """PDF가 스캔본인지 판별 (페이지당 글자수로 판단)"""
-    try:
-        with pdfplumber.open(pdf_path) as pdf:
-            check_pages = pdf.pages[:3]
-            total_chars = sum(
-                len(page.extract_text() or "")
-                for page in check_pages
-            )
-            avg_chars = total_chars / max(len(check_pages), 1)
-            return avg_chars < threshold
-    except Exception:
-        return True  # 오류 시 스캔본으로 간주
-
-
-def process_text_pdf(pdf_path, output_path):
-    """텍스트 PDF → .txt (이미지 포함 페이지는 PNG 병행 저장)"""
-    texts = []
-    image_pages = []  # 이미지가 감지된 페이지 번호 목록
-
-    # fitz로 이미지 포함 페이지 감지
-    doc = fitz.open(str(pdf_path))
-    pages_with_images = set()
-    for i, page in enumerate(doc):
-        if page.get_images(full=False):
-            pages_with_images.add(i)
-
-    # 이미지 포함 페이지 → PNG 변환 (해당 페이지만)
-    for i in pages_with_images:
-        page = doc[i]
-        mat = fitz.Matrix(2.0, 2.0)
-        pix = page.get_pixmap(matrix=mat)
-        img_path = output_path.parent / f"{pdf_path.stem}_p{i+1:03d}_img.png"
-        pix.save(str(img_path))
-        image_pages.append((i + 1, img_path.name))
-    doc.close()
-
-    # pdfplumber로 텍스트 추출
-    with pdfplumber.open(pdf_path) as pdf:
-        for i, page in enumerate(pdf.pages):
-            text = page.extract_text()
-            page_header = f"=== {i+1}페이지 ==="
-            if i in pages_with_images:
-                img_name = f"{pdf_path.stem}_p{i+1:03d}_img.png"
-                page_header += f" [이미지 포함 → {img_name} 참조]"
-            if text and text.strip():
-                texts.append(f"{page_header}\n{text.strip()}")
-            elif i in pages_with_images:
-                texts.append(f"{page_header}\n(텍스트 없음 — 이미지 파일 참조)")
-
-    if texts:
-        content = "\n\n".join(texts)
-        if image_pages:
-            summary = ", ".join(f"{p}페이지" for p, _ in image_pages)
-            content = f"# 이미지 감지: {summary} → PNG 파일 병행 저장됨\n\n" + content
-        output_path.write_text(content, encoding="utf-8")
-        return True
-    return False
-
-
-def process_scanned_pdf(pdf_path, output_dir):
-    """스캔 PDF → PNG 이미지들 (Claude Vision이 읽음)"""
-    doc = fitz.open(str(pdf_path))
-    image_paths = []
-
-    for i, page in enumerate(doc):
-        # 해상도 2배 확대 (선명도 향상)
-        mat = fitz.Matrix(2.0, 2.0)
-        pix = page.get_pixmap(matrix=mat)
-
-        img_path = output_dir / f"{pdf_path.stem}_p{i+1:03d}.png"
-        pix.save(str(img_path))
-        image_paths.append(img_path)
-
-    doc.close()
-
-    # 이미지 경로 목록 저장 (Claude Code가 참조)
-    manifest_path = output_dir / f"{pdf_path.stem}_pages.txt"
-    manifest_path.write_text(
-        f"# {pdf_path.name} 스캔 이미지 목록\n" +
-        f"# 총 {len(image_paths)}페이지\n\n" +
-        "\n".join(str(p.name) for p in image_paths),
-        encoding="utf-8"
-    )
-    return image_paths
-
-
-# ──────────────────────────────────────────
-# Word DOCX 처리
-# ──────────────────────────────────────────
-
-def process_docx(docx_path, output_path):
-    """DOCX → .txt"""
-    doc = Document(str(docx_path))
-    texts = []
-
-    for para in doc.paragraphs:
-        if para.text.strip():
-            texts.append(para.text.strip())
-
+    doc = Document(str(src_path(case, s)))
+    texts = [p.text.strip() for p in doc.paragraphs if p.text.strip()]
     for table in doc.tables:
         for row in table.rows:
-            row_text = " | ".join(
-                cell.text.strip() for cell in row.cells
-            )
-            if row_text.strip():
-                texts.append(row_text)
-
-    output_path.write_text("\n\n".join(texts), encoding="utf-8")
-    return True
+            line = " | ".join(c.text.strip() for c in row.cells)
+            if line.strip():
+                texts.append(line)
+    out = case / s["text"]
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "all.txt").write_text("\n\n".join(texts), encoding="utf-8")
 
 
-# ──────────────────────────────────────────
-# HWP/HWPX 처리
-# ──────────────────────────────────────────
-
-def process_hwp(hwp_path, output_path):
-    """HWP/HWPX → .md"""
+def process_hwp(case: Path, s: dict) -> None:
+    out = case / s["text"]
+    out.mkdir(parents=True, exist_ok=True)
     try:
-        result = subprocess.run(
-            ["pyhwp2md", str(hwp_path), "-o", str(output_path)],
-            capture_output=True,
-            text=True,
-            check=True
-        )
-        return True
-    except subprocess.CalledProcessError as e:
-        print(f"  [오류] HWP 변환 실패: {e}")
-        return False
+        subprocess.run(["pyhwp2md", str(src_path(case, s)), "-o", str(out / "all.txt")],
+                       capture_output=True, text=True, check=True)
     except FileNotFoundError:
-        print("  [오류] pyhwp2md가 설치되지 않았습니다.")
-        print("  실행: pip install pyhwp2md")
-        return False
+        raise RuntimeError("pyhwp2md가 없다(pip install pyhwp2md). 한글 파일은 PDF로 바꿔 등록해도 된다")
 
 
-# ──────────────────────────────────────────
-# 메인 처리 함수
-# ──────────────────────────────────────────
+def process_text(case: Path, s: dict) -> None:
+    out = case / s["text"]
+    out.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(src_path(case, s), out / "all.txt")
 
-def preprocess_case(case_path_str):
-    case_path = Path(case_path_str)
 
-    if not case_path.exists():
-        print(f"[오류] 폴더를 찾을 수 없습니다: {case_path}")
-        return
+HANDLERS = {"PDF": process_pdf, "스캔PDF": process_pdf, "텍스트PDF": process_pdf, "DOCX": process_docx,
+            "HWP": process_hwp, "HWPX": process_hwp, "이미지": process_image, "텍스트": process_text}
 
-    input_dir = case_path / "input"
-    if not input_dir.exists():
-        print(f"[오류] input 폴더가 없습니다: {input_dir}")
-        return
 
-    print(f"\n{'='*50}")
-    print(f"  사건 전처리 시작: {case_path.name}")
-    print(f"{'='*50}\n")
-
-    stats = {"텍스트PDF": 0, "스캔PDF": 0, "Word": 0,
-             "HWP": 0, "건너뜀": 0, "실패": 0}
-
-    # input\ 하위 모든 파일 처리
-    all_files = [
-        f for f in input_dir.rglob("*")
-        if f.is_file() and not f.name.startswith("_")
-        and f.suffix.lower() not in [".txt", ".md", ".png", ".jpg", ".jpeg"]
-    ]
-
-    if not all_files:
-        print("처리할 파일이 없습니다.")
-        return
-
-    for file_path in sorted(all_files):
-        suffix = file_path.suffix.lower()
-        rel_path = file_path.relative_to(input_dir)
-        print(f"처리 중: {rel_path}")
-
-        # ── PDF ──
-        if suffix == ".pdf":
-            if is_scanned_pdf(file_path):
-                print(f"  → 스캔 PDF 감지 → 이미지 변환 중...")
-                images = process_scanned_pdf(file_path, file_path.parent)
-                print(f"  ✅ {len(images)}페이지 이미지로 변환됨")
-                stats["스캔PDF"] += 1
-            else:
-                output = file_path.with_suffix(".txt")
-                if process_text_pdf(file_path, output):
-                    # 이미지 감지 여부를 txt 첫 줄에서 확인
-                    first_line = output.read_text(encoding="utf-8").splitlines()[0]
-                    if first_line.startswith("# 이미지 감지"):
-                        print(f"  ✅ 텍스트 추출 완료 → {output.name}")
-                        print(f"  🖼️  {first_line}")
-                    else:
-                        print(f"  ✅ 텍스트 추출 완료 → {output.name}")
-                    stats["텍스트PDF"] += 1
-                else:
-                    # 텍스트 추출 실패 시 이미지로 재시도
-                    print(f"  ⚠️  텍스트 추출 실패 → 이미지로 재변환...")
-                    images = process_scanned_pdf(file_path, file_path.parent)
-                    print(f"  ✅ {len(images)}페이지 이미지로 변환됨")
-                    stats["스캔PDF"] += 1
-
-        # ── Word ──
-        elif suffix == ".docx":
-            output = file_path.with_suffix(".txt")
-            if process_docx(file_path, output):
-                print(f"  ✅ Word 텍스트 추출 완료 → {output.name}")
-                stats["Word"] += 1
-            else:
-                print(f"  ❌ 실패")
-                stats["실패"] += 1
-
-        # ── HWP/HWPX ──
-        elif suffix in [".hwp", ".hwpx"]:
-            output = file_path.with_suffix(".md")
-            if process_hwp(file_path, output):
-                print(f"  ✅ HWP 변환 완료 → {output.name}")
-                stats["HWP"] += 1
-            else:
-                print(f"  ❌ 실패")
-                stats["실패"] += 1
-
-        else:
-            stats["건너뜀"] += 1
+def process(case: Path, data: dict, only: set[str] | None) -> None:
+    todo = [s for s in data["sources"] if (only is None and s["status"] != "완료") or (only and s["id"] in only)]
+    if not todo:
+        print("처리할 자료가 없다(모두 완료).")
+    for s in todo:
+        print("[%s] %s (%s%s)" % (s["id"], s["title"], s["type"], ", %d쪽" % s["pages"] if s["pages"] else ""),
+              flush=True)
+        if not src_path(case, s).exists():
+            s["status"], s["error"] = "실패", "원본이 없다: " + s["path"]
+            print("  실패: " + s["error"])
+            save(case, data)
             continue
+        try:
+            shutil.rmtree(case / s["text"], ignore_errors=True)
+            HANDLERS[s["type"]](case, s)
+            s["status"] = "완료"
+            s.pop("error", None)
+            s["done"] = datetime.datetime.now().isoformat(timespec="seconds")
+            print("  완료%s" % (" — 표 %d쪽·사진 %d쪽, 확인용 PDF: %s" % (s.get("table_pages", 0), s.get(
+                "photo_pages", 0), s["review_pdf"]) if s.get("review_pdf") else ""))
+        except Exception as e:
+            s["status"], s["error"] = "실패", ("%s: %s" % (type(e).__name__, e))[:300]
+            print("  실패: " + s["error"])
+        save(case, data)
 
-    # 결과 요약
-    print(f"\n{'='*50}")
-    print(f"  전처리 완료!")
-    print(f"  텍스트PDF: {stats['텍스트PDF']}개")
-    print(f"  스캔PDF:   {stats['스캔PDF']}개 (이미지 변환)")
-    print(f"  Word:      {stats['Word']}개")
-    print(f"  HWP/HWPX:  {stats['HWP']}개")
-    print(f"  실패:      {stats['실패']}개")
-    print(f"{'='*50}\n")
-    print("✅ Claude Code를 실행할 준비가 됐습니다!")
+
+def show_status(data: dict) -> None:
+    for s in data["sources"]:
+        extra = ""
+        if s.get("review_pdf"):
+            extra = "  표 %d·사진 %d쪽 → %s" % (s.get("table_pages", 0), s.get("photo_pages", 0), s["review_pdf"])
+        print("%s  %-4s  %-6s %5s쪽  %s  %s%s" % (s["id"], s["status"], s["type"], s.get("pages") or "-",
+                                             s["group"], s["title"], extra))
+        if s.get("error"):
+            print("        " + s["error"])
+    done = sum(s["status"] == "완료" for s in data["sources"])
+    print("자료 %d개, 텍스트 완료 %d개" % (len(data["sources"]), done))
+
+
+def page_image(case: Path, data: dict, sid: str, page: int, dpi: int) -> None:
+    s = next((x for x in data["sources"] if x["id"] == sid), None)
+    if not s:
+        sys.exit("자료 ID가 없다: " + sid)
+    out = case / "_text" / "_page"
+    out.mkdir(parents=True, exist_ok=True)
+    with pymupdf.open(str(src_path(case, s))) as d:
+        if not 1 <= page <= d.page_count:
+            sys.exit("쪽 번호가 범위 밖이다(1~%d)" % d.page_count)
+        path = out / ("%s_p%04d.png" % (sid, page))
+        d[page - 1].get_pixmap(dpi=dpi).save(str(path))
+    rs = s.get("record_start")
+    print("%s PDF %d쪽%s → %s" % (s["title"], page, " (기록 약 %d쪽)" % (page + rs - 1) if rs else "",
+                                 path.as_posix()))
+
+
+def single_file(f: Path) -> None:
+    """자료 목록 없이 파일 하나만 텍스트로 바꾼다(양식저장 스킬 등). 결과는 같은 폴더의 <이름>.txt."""
+    import tempfile
+    kind = KIND_BY_EXT.get(f.suffix.lower())
+    if not kind:
+        sys.exit("처리할 수 없는 형식이다: " + f.suffix)
+    with tempfile.TemporaryDirectory() as tmp:
+        s = {"id": "F", "title": f.stem, "path": f.resolve().as_posix(), "type": kind,
+             "text": "t", "record_start": None, "pages": None}
+        if kind == "PDF":
+            with pymupdf.open(str(f)) as d:
+                s["pages"] = d.page_count
+        HANDLERS[kind](Path(tmp), s)
+        out = f.with_suffix(".txt")
+        shutil.copyfile(Path(tmp) / "t" / "all.txt", out)
+    print("텍스트: " + out.as_posix())
+
+
+def main():
+    ap = argparse.ArgumentParser(description="사건 자료 목록과 텍스트 만들기")
+    ap.add_argument("case", help="사건 폴더")
+    ap.add_argument("--add", help="바깥 원본 파일 또는 폴더를 경로로 등록")
+    ap.add_argument("--group", default="증거", help="자료 묶음(우리측·상대방·증거·참고자료 등)")
+    ap.add_argument("--start", type=int, help="기록 시작 쪽(파일 하나를 --add 할 때)")
+    ap.add_argument("--only", help="이 자료 ID만 처리(쉼표 구분, 완료된 것도 다시 만든다)")
+    ap.add_argument("--status", action="store_true")
+    ap.add_argument("--page", nargs=2, metavar=("ID", "PDF쪽"))
+    ap.add_argument("--dpi", type=int, default=200)
+    ap.add_argument("--no-process", action="store_true", help="등록만 하고 텍스트는 만들지 않는다")
+    a = ap.parse_args()
+
+    case = Path(a.case)
+    if case.is_file():  # 파일 하나(양식 샘플 등): 같은 폴더에 <이름>.txt 를 만든다
+        single_file(case)
+        return
+    if not case.is_dir():
+        sys.exit("사건 폴더가 없다: " + str(case))
+    data = load(case)
+
+    if a.status:
+        show_status(data)
+        return
+    if a.page:
+        page_image(case, data, a.page[0], int(a.page[1]), a.dpi)
+        return
+
+    if a.add:
+        p = Path(a.add)
+        files = sorted([f for f in p.rglob("*") if f.suffix.lower() == ".pdf"], key=natural_key) if p.is_dir() else [p]
+        if p.is_dir() and a.start is not None:
+            sys.exit("--start 는 파일 하나를 등록할 때만 쓴다")
+        added = register(case, data, files, a.group, a.start)
+    else:
+        inp = case / "input"
+        added = []
+        if inp.is_dir():
+            for f in sorted(inp.rglob("*"), key=natural_key):
+                if f.is_file() and not f.name.startswith("_"):
+                    rel = f.relative_to(inp)  # input\증거\a.pdf → 묶음 '증거'
+                    added += register(case, data, [f], rel.parts[0] if len(rel.parts) > 1 else "기타", None)
+    save(case, data)
+    if added:
+        print("등록: " + ", ".join(added))
+    if not a.no_process:
+        only = set(a.only.split(",")) if a.only else None
+        process(case, data, only)
+    show_status(data)
 
 
 if __name__ == "__main__":
-    path = sys.argv[1] if len(sys.argv) > 1 else "."
-    preprocess_case(path)
+    main()

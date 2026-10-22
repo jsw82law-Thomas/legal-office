@@ -5,7 +5,7 @@ description: >
   "사건 요약해줘", "사건 현황 알려줘", "이 사건 어떻게 됐어", "브리핑해줘" 등의 요청 시 자동 활성화.
 user-invocable: true
 argument-hint: "[사건명]"
-allowed-tools: Read, Glob, Bash, Write
+allowed-tools: Read, Glob, Grep, Bash, Write
 ---
 
 # 사건요약 스킬
@@ -19,11 +19,11 @@ allowed-tools: Read, Glob, Bash, Write
 - `$ARGUMENTS`로 사건명이 주어지면 `cases/[사건명]/` 폴더를 사용한다.
 - 사건명이 없으면 `cases/` 하위 폴더 목록을 보여주고 사용자에게 선택을 요청한다.
 
-### 1.3단계: NLM 연결 확인 (1차 소스)
+### 1.3단계: 사건 자료 확인 (1차 소스)
 
-`cases/[사건명]/notebook.json`이 존재하는지 확인한다.
+`cases/[사건명]/sources.json`이 존재하는지 확인한다.
 
-- **있으면**: NLM MCP 도구로 요약 정보를 수집한다. `nlm_list_sources`로 소스 목록을 파악한 뒤, 3단계 요약 구조의 항목별로 `nlm_ask`·`nlm_followup` 질의를 반복한다 (기본정보·경과·쟁점별 양측 주장·증거 현황 등). 답변이 모호하거나 생략된 부분은 보완 질문으로 상세화한다 (NLM 반복 상세화 원칙). `strategy.md`가 있으면 함께 읽어 유·불리 분석에 반영한다. 이후 2단계(로컬 파일 수집)는 생략하고 3단계로 진행하되, 로컬 input/이 있으면 NLM에 없는 정보만 보충한다.
+- **있으면**: 사건 자료 텍스트로 요약 정보를 수집한다. `py ${CLAUDE_PLUGIN_ROOT}/tools/preprocess.py cases/[사건명] --status`로 자료 목록과 텍스트 상태를 파악한 뒤, 3단계 요약 구조의 항목별로 사건 자료 텍스트(`_text/*/all.txt`)를 검색하고 해당 쪽을 읽는다 (기본정보·경과·쟁점별 양측 주장·증거 현황 등). 요약에 기대지 않고 필요한 쪽을 끝까지 읽어 상세화한다 (자료 확인 원칙(상세화)). `strategy.md`가 있으면 함께 읽어 유·불리 분석에 반영한다. 이후 2단계(로컬 파일 수집)는 생략하고 3단계로 진행하되, `sources.json`에 없는 input/ 파일이 있으면 그 정보만 보충한다.
 - **없으면**: 1.5단계로 진행한다.
 
 ### 1.5단계: record.md·strategy.md 확인

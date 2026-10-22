@@ -4,6 +4,7 @@
 #   결재란  : 위 덩어리 안 OCR 글자에 결재·기안·전결 등이 있으면 표가 아니라 결재란으로 본다
 #   숫자 목록: 선은 없지만 숫자가 든 짧은 줄이 많이 몰린 쪽
 import json, os, re, sys
+sys.stdout.reconfigure(encoding="utf-8")  # 하위 프로세스로 불릴 때 cp949로 한글·기호를 못 찍는 일 방지
 import numpy as np
 from PIL import Image
 

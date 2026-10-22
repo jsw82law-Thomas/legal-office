@@ -125,29 +125,98 @@ def src_path(case: Path, s: dict) -> Path:
 # 텍스트 만들기
 # ──────────────────────────────────────────
 
-def ocr_pages(pdf: Path, pages: list[int], out: Path, detect: bool) -> list[dict]:
-    """PDF의 지정 쪽을 BATCH 쪽씩 그림 → OCR → 줄 맞춤 → (표 판정) → 그림 삭제."""
+def quality(text: str) -> tuple[bool, float]:
+    """(읽기 실패 여부, 점수). 눕혀 스캔한 쪽을 OCR하면 한자 조각·한두 글자 조각만 나온다(2026-10-22 2권 시험:
+    547쪽 전부가 90도 누워 있어 거의 모든 쪽이 '卜1 牟 수결' 같은 조각이 됨). 두 글자 이상 한글 낱말의 비율이
+    (숫자 포함) 낮거나 한자 조각이 많으면 실패로 본다. 글자가 50자 미만이면 판단하지 않는다(빈 쪽·사진)."""
+    chars = [c for c in text if not c.isspace()]
+    if len(chars) < 50:
+        return False, 0.0
+    hanja = sum("一" <= c <= "鿿" for c in chars) / len(chars)
+    # 숫자도 정상 글자로 센다(통계표·목록 쪽이 실패로 잡히지 않게). 1~4권 OCR 결과로 맞춘 기준
+    good = len("".join(re.findall(r"[가-힣]{2,}|\d+(?:[.,:]\d+)*%?", text))) / len(chars)
+    return (hanja > 0.05 or good < 0.4), good - 2 * hanja
+
+
+def _ocr_dir(png: Path, raw: Path, rows: Path) -> None:
+    for d in (raw, rows):
+        shutil.rmtree(d, ignore_errors=True)
+        d.mkdir(parents=True)
+    subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+                    str(OCR_DIR / "ocr.ps1"), str(png), str(raw)], check=True, stdout=subprocess.DEVNULL)
+    subprocess.run([PY, str(OCR_DIR / "rows.py"), str(raw), str(rows)], check=True)
+
+
+def ocr_pages(pdf: Path, pages: list[int], out: Path, detect: bool) -> dict:
+    """PDF의 지정 쪽을 BATCH 쪽씩 그림 → OCR → 줄 맞춤 → (표 판정) → 그림 삭제.
+
+    읽기에 실패한 쪽(quality)과 글자가 거의 없는 가로 쪽은 그림을 90도·270도로 돌려 다시 읽고 가장 잘 읽힌
+    방향을 쓴다. 그래도 실패하면 '읽기 실패'로 분류해 확인용 PDF에 넣는다."""
+    from PIL import Image
     work = out / "_work"
-    results = []
+    results, rotated, unreadable = [], {}, []
+    prefer = 90  # 먼저 시도할 회전 각도. 맞은 방향으로 바뀐다
     for i in range(0, len(pages), BATCH):
         batch = pages[i:i + BATCH]
-        png, raw = work / "png", work / "raw"
-        for d in (png, raw):
-            shutil.rmtree(d, ignore_errors=True)
-            d.mkdir(parents=True)
+        png, raw, rows = work / "png", work / "raw", work / "rows"
+        shutil.rmtree(png, ignore_errors=True)
+        png.mkdir(parents=True)
         subprocess.run([PY, str(OCR_DIR / "render.py"), str(pdf), str(png), str(DPI),
                         ",".join(map(str, batch))], check=True, stdout=subprocess.DEVNULL)
-        subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
-                        str(OCR_DIR / "ocr.ps1"), str(png), str(raw)], check=True, stdout=subprocess.DEVNULL)
-        subprocess.run([PY, str(OCR_DIR / "rows.py"), str(raw), str(out)], check=True)
+        _ocr_dir(png, raw, rows)
+        retry = []
+        for p in batch:
+            name = "p%04d" % p
+            bad, _ = quality((rows / (name + ".txt")).read_text(encoding="utf-8"))
+            with Image.open(png / (name + ".png")) as im:
+                landscape = im.width > im.height
+            short = len("".join((rows / (name + ".txt")).read_text(encoding="utf-8").split())) < 50
+            if bad or (landscape and short):
+                retry.append(name)
+        if retry:  # 돌려서 다시 읽는다(PIL rotate 는 반시계 방향)
+            # 앞에서 맞았던 방향을 먼저 읽고, 거기서 실패한 쪽만 다른 방향으로 읽는다(한 권은 대개 한 방향으로 눕혀 있다)
+            order = (prefer, 360 - prefer)
+            best = {n: (0,) + tuple(reversed(quality((rows / (n + ".txt")).read_text(encoding="utf-8"))))
+                    for n in retry}  # 이름 → (각도, 점수, 실패 여부)
+            todo = list(retry)
+            for ang in order:
+                if not todo:
+                    break
+                rp = work / ("png%d" % ang)
+                shutil.rmtree(rp, ignore_errors=True)
+                rp.mkdir(parents=True)
+                for name in todo:
+                    with Image.open(png / (name + ".png")) as im:
+                        im.rotate(ang, expand=True).save(rp / (name + ".png"))
+                _ocr_dir(rp, work / ("raw%d" % ang), work / ("rows%d" % ang))
+                for name in todo:
+                    b, sc = quality((work / ("rows%d" % ang) / (name + ".txt")).read_text(encoding="utf-8"))
+                    if sc > best[name][1]:
+                        best[name] = (ang, sc, b)
+                todo = [n for n in todo if best[n][2] or best[n][0] == 0]
+            for name in retry:
+                ang, _, best_bad = best[name]
+                if ang:  # 돌린 쪽의 결과·그림으로 바꿔 끼운다(표 판정도 바로 선 그림으로)
+                    prefer = ang
+                    for kind, ext in (("rows", ".txt"), ("raw", ".txt"), ("png", ".png")):
+                        shutil.copyfile(work / ("%s%d" % (kind, ang)) / (name + ext), work / kind / (name + ext))
+                    rotated[int(name[1:])] = ang
+                if best_bad:
+                    unreadable.append(int(name[1:]))
+        for f in rows.glob("p*.txt"):
+            shutil.copyfile(f, out / f.name)
         if detect:
             tj = work / "tables.json"
             subprocess.run([PY, str(OCR_DIR / "detect_tables.py"), str(png), str(raw), str(tj)],
                            check=True, stdout=subprocess.DEVNULL)
-            results += json.loads(tj.read_text(encoding="utf-8"))
-        print("    OCR %d/%d쪽" % (min(i + BATCH, len(pages)), len(pages)), flush=True)
+            for r in json.loads(tj.read_text(encoding="utf-8")):
+                if r["pdf_page"] in unreadable:  # 잡음 글자로 표를 잘못 판정하지 않게 덮어쓴다
+                    r.update({"class": "읽기 실패", "tag": ""})
+                results.append(r)
+        print("    OCR %d/%d쪽%s" % (min(i + BATCH, len(pages)), len(pages),
+                                  " (돌려 읽음 누적 %d쪽)" % len(rotated) if rotated else ""), flush=True)
     shutil.rmtree(work, ignore_errors=True)
-    return results
+    return {"tables": results, "rotated": rotated, "unreadable": sorted(unreadable)}
 
 
 def write_all(out: Path, s: dict) -> None:
@@ -175,9 +244,14 @@ def process_pdf(case: Path, s: dict) -> None:
     s["type"] = "스캔PDF" if len(scan) > 0.5 * (s["pages"] or 1) else "텍스트PDF"
     if scan:
         print("  글자 층이 없는 %d쪽을 OCR한다" % len(scan), flush=True)
-        tables = ocr_pages(pdf, scan, out, detect=True)
+        res = ocr_pages(pdf, scan, out, detect=True)
+        tables = res["tables"]
         (out / "tables.json").write_text(json.dumps(tables, ensure_ascii=False, indent=1), encoding="utf-8")
-        if any(t["class"] in ("표", "사진") for t in tables):
+        s["rotated_pages"] = len(res["rotated"])
+        s["unreadable_pages"] = res["unreadable"]
+        if res["rotated"]:
+            (out / "rotated.json").write_text(json.dumps(res["rotated"]), encoding="utf-8")
+        if any(t["class"] in ("표", "사진", "읽기 실패") for t in tables):
             review = out / "표사진_확인용.pdf"
             subprocess.run([PY, str(OCR_DIR / "build_review_pdf.py"), str(pdf), str(out / "tables.json"),
                             str(review), s["title"], str(s.get("record_start") or 1)],
@@ -190,15 +264,15 @@ def process_pdf(case: Path, s: dict) -> None:
 
 def process_image(case: Path, s: dict) -> None:
     img, out = src_path(case, s), case / s["text"]
-    work = out / "_work"
+    out.mkdir(parents=True, exist_ok=True)
+    work = out / "_img"
     shutil.rmtree(work, ignore_errors=True)
-    (work / "png").mkdir(parents=True)
-    with pymupdf.open(str(img)) as d:  # 어떤 형식이든 PNG로 맞춘다
-        d[0].get_pixmap(dpi=DPI).save(str(work / "png" / "p0001.png"))
-    subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
-                    str(OCR_DIR / "ocr.ps1"), str(work / "png"), str(work / "raw")], check=True,
-                   stdout=subprocess.DEVNULL)
-    subprocess.run([PY, str(OCR_DIR / "rows.py"), str(work / "raw"), str(out)], check=True)
+    work.mkdir(parents=True)
+    pdf = work / "img.pdf"
+    with pymupdf.open(str(img)) as d:  # 어떤 형식이든 한 쪽짜리 PDF로 맞춰 같은 OCR 경로를 쓴다
+        pdf.write_bytes(d.convert_to_pdf())
+    res = ocr_pages(pdf, [1], out, detect=False)
+    s["rotated_pages"], s["unreadable_pages"] = len(res["rotated"]), res["unreadable"]
     shutil.rmtree(work, ignore_errors=True)
     write_all(out, s)
 
@@ -255,8 +329,10 @@ def process(case: Path, data: dict, only: set[str] | None) -> None:
             s["status"] = "완료"
             s.pop("error", None)
             s["done"] = datetime.datetime.now().isoformat(timespec="seconds")
-            print("  완료%s" % (" — 표 %d쪽·사진 %d쪽, 확인용 PDF: %s" % (s.get("table_pages", 0), s.get(
-                "photo_pages", 0), s["review_pdf"]) if s.get("review_pdf") else ""))
+            print("  완료%s%s" % (" — 돌려 읽음 %d쪽, 읽기 실패 %d쪽" % (s.get("rotated_pages", 0), len(
+                s.get("unreadable_pages", []))) if s.get("rotated_pages") or s.get("unreadable_pages") else "",
+                " — 표 %d쪽·사진 %d쪽, 확인용 PDF: %s" % (s.get("table_pages", 0), s.get("photo_pages", 0),
+                                                    s["review_pdf"]) if s.get("review_pdf") else ""))
         except Exception as e:
             s["status"], s["error"] = "실패", ("%s: %s" % (type(e).__name__, e))[:300]
             print("  실패: " + s["error"])
@@ -266,8 +342,13 @@ def process(case: Path, data: dict, only: set[str] | None) -> None:
 def show_status(data: dict) -> None:
     for s in data["sources"]:
         extra = ""
+        if s.get("rotated_pages"):
+            extra += "  돌려 읽음 %d쪽" % s["rotated_pages"]
+        if s.get("unreadable_pages"):
+            u = s["unreadable_pages"]
+            extra += "  읽기 실패 %d쪽(%s%s)" % (len(u), ",".join(map(str, u[:8])), "…" if len(u) > 8 else "")
         if s.get("review_pdf"):
-            extra = "  표 %d·사진 %d쪽 → %s" % (s.get("table_pages", 0), s.get("photo_pages", 0), s["review_pdf"])
+            extra += "  표 %d·사진 %d쪽 → %s" % (s.get("table_pages", 0), s.get("photo_pages", 0), s["review_pdf"])
         print("%s  %-4s  %-6s %5s쪽  %s  %s%s" % (s["id"], s["status"], s["type"], s.get("pages") or "-",
                                              s["group"], s["title"], extra))
         if s.get("error"):

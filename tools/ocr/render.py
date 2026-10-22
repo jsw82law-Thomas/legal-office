@@ -1,5 +1,6 @@
 # 사용: py render.py <PDF> <출력 폴더> <dpi> [쪽 목록 1,2,5 (비우면 전부)]
 import sys, time, os, pymupdf
+sys.stdout.reconfigure(encoding="utf-8")  # 하위 프로세스로 불릴 때 cp949로 한글·기호를 못 찍는 일 방지
 src, out, dpi = sys.argv[1], sys.argv[2], int(sys.argv[3])
 os.makedirs(out, exist_ok=True)
 d = pymupdf.open(src)

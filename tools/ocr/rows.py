@@ -1,6 +1,7 @@
 # OCR 줄(left, top, height, text)을 세로 위치로 묶어 사람이 읽는 줄로 되돌린다.
 # 사용: py rows.py <ocr 폴더> <출력 폴더>
 import os, sys
+sys.stdout.reconfigure(encoding="utf-8")  # 하위 프로세스로 불릴 때 cp949로 한글·기호를 못 찍는 일 방지
 
 src, out = sys.argv[1], sys.argv[2]
 os.makedirs(out, exist_ok=True)

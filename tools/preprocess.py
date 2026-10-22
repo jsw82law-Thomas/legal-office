@@ -17,6 +17,8 @@ r"""
   py preprocess.py <사건 폴더> --status                  자료별 텍스트 상태
   py preprocess.py <사건 폴더> --page S001 130 [--dpi 200]
                                                          원본 PDF의 130쪽을 그림으로 꺼내 경로를 알려 준다(Read로 연다)
+  py preprocess.py <사건 폴더> --import <다른 자료 폴더> [--only S001,S002]
+                                                         다른 자료 폴더에서 이미 만든 텍스트를 가져온다(OCR 다시 안 함)
   py preprocess.py <파일>                               자료 목록 없이 파일 하나만 같은 폴더의 <이름>.txt 로(양식 샘플 등)
 
 만들어지는 것 (사건 폴더 기준)
@@ -37,6 +39,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8")
@@ -70,9 +73,40 @@ def load(case: Path) -> dict:
 
 
 def save(case: Path, data: dict) -> None:
-    tmp = case / "sources.json.tmp"
+    tmp = case / ("sources.json.%d.tmp" % os.getpid())
     tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    for _ in range(50):  # 다른 프로세스가 같은 파일을 바꾸는 순간이면 잠시 뒤 다시
+        try:
+            os.replace(tmp, case / "sources.json")
+            return
+        except PermissionError:
+            time.sleep(0.2)
     os.replace(tmp, case / "sources.json")
+
+
+def save_entry(case: Path, s: dict) -> None:
+    """자료 하나만 갱신한다. 같은 폴더의 다른 자료를 다른 프로세스가 동시에 처리해도(--only) 서로의 결과를
+    덮어쓰지 않도록, 저장 직전에 파일을 다시 읽어 이 자료 항목만 바꿔 넣는다(잠금 파일로 차례를 지킨다)."""
+    lock = case / "sources.json.lock"
+    for _ in range(300):
+        try:
+            fd = os.open(str(lock), os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+            break
+        except FileExistsError:
+            time.sleep(0.1)
+    else:
+        fd = None  # 30초 넘게 잠겨 있으면 남은 잠금 파일로 보고 그냥 진행한다
+    try:
+        data = load(case)
+        data["sources"] = [s if x["id"] == s["id"] else x for x in data["sources"]]
+        save(case, data)
+    finally:
+        if fd is not None:
+            os.close(fd)
+        try:
+            os.remove(lock)
+        except FileNotFoundError:
+            pass
 
 
 def natural_key(p: Path):
@@ -321,7 +355,7 @@ def process(case: Path, data: dict, only: set[str] | None) -> None:
         if not src_path(case, s).exists():
             s["status"], s["error"] = "실패", "원본이 없다: " + s["path"]
             print("  실패: " + s["error"])
-            save(case, data)
+            save_entry(case, s)
             continue
         try:
             shutil.rmtree(case / s["text"], ignore_errors=True)
@@ -336,7 +370,7 @@ def process(case: Path, data: dict, only: set[str] | None) -> None:
         except Exception as e:
             s["status"], s["error"] = "실패", ("%s: %s" % (type(e).__name__, e))[:300]
             print("  실패: " + s["error"])
-        save(case, data)
+        save_entry(case, s)
 
 
 def show_status(data: dict) -> None:
@@ -373,6 +407,32 @@ def page_image(case: Path, data: dict, sid: str, page: int, dpi: int) -> None:
                                  path.as_posix()))
 
 
+def import_from(case: Path, data: dict, other: Path, only: set[str] | None) -> list[str]:
+    """다른 자료 폴더(예: E:\기록원본_OCR\수사기록)에서 이미 만든 텍스트를 가져온다. OCR을 다시 하지 않는다.
+    텍스트 폴더는 복사하고(권당 1MB 안팎), 원본 PDF와 표·사진 확인용 PDF는 그 자리의 절대 경로를 가리킨다."""
+    src = load(other)
+    known = {s["path"] for s in data["sources"]}
+    added = []
+    for o in src["sources"]:
+        if o.get("status") != "완료" or (only and o["id"] not in only):
+            continue
+        path = Path(o["path"])
+        path = (path if path.is_absolute() else other / path).resolve().as_posix()
+        if path in known:
+            continue
+        sid = "S%03d" % (len(data["sources"]) + 1)
+        e = dict(o, id=sid, path=path, text="_text/" + sid, imported_from=other.resolve().as_posix() + "#" + o["id"])
+        dst = case / e["text"]
+        shutil.rmtree(dst, ignore_errors=True)
+        shutil.copytree(other / o["text"], dst, ignore=shutil.ignore_patterns("*.pdf", "_work", "_img"))
+        if o.get("review_pdf"):
+            e["review_pdf"] = (other / o["review_pdf"]).resolve().as_posix()
+        data["sources"].append(e)
+        known.add(path)
+        added.append(sid)
+    return added
+
+
 def single_file(f: Path) -> None:
     """자료 목록 없이 파일 하나만 텍스트로 바꾼다(양식저장 스킬 등). 결과는 같은 폴더의 <이름>.txt."""
     import tempfile
@@ -395,6 +455,7 @@ def main():
     ap = argparse.ArgumentParser(description="사건 자료 목록과 텍스트 만들기")
     ap.add_argument("case", help="사건 폴더")
     ap.add_argument("--add", help="바깥 원본 파일 또는 폴더를 경로로 등록")
+    ap.add_argument("--import", dest="imp", help="다른 자료 폴더(sources.json이 있는 곳)에서 완료된 텍스트를 가져온다")
     ap.add_argument("--group", default="증거", help="자료 묶음(우리측·상대방·증거·참고자료 등)")
     ap.add_argument("--start", type=int, help="기록 시작 쪽(파일 하나를 --add 할 때)")
     ap.add_argument("--only", help="이 자료 ID만 처리(쉼표 구분, 완료된 것도 다시 만든다)")
@@ -419,6 +480,13 @@ def main():
         page_image(case, data, a.page[0], int(a.page[1]), a.dpi)
         return
 
+    if a.imp:
+        only = set(a.only.split(",")) if a.only else None
+        added = import_from(case, data, Path(a.imp), only)
+        save(case, data)
+        print("가져옴: " + (", ".join(added) if added else "없음(이미 있거나 완료된 자료 없음)"))
+        show_status(data)
+        return
     if a.add:
         p = Path(a.add)
         files = sorted([f for f in p.rglob("*") if f.suffix.lower() == ".pdf"], key=natural_key) if p.is_dir() else [p]

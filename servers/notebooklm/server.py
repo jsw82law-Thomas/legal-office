@@ -484,6 +484,64 @@ def _drive_mime(value: str, mime_type: str) -> tuple[str, str]:
     return "application/pdf", "기본값(PDF). 다른 유형이면 mime_type을 지정"
 
 
+def _local_pdf_pages(path: Path) -> int | None:
+    """로컬 PDF의 쪽수. PDF가 아니거나 읽지 못하면 None."""
+    if path.suffix.lower() != ".pdf":
+        return None
+    try:
+        try:
+            import pymupdf
+        except ImportError:
+            import fitz as pymupdf
+        with pymupdf.open(str(path)) as d:
+            return d.page_count
+    except Exception:
+        return None
+
+
+async def _page_check(client, notebook_id: str, source_id: str, expected: int | None, timeout: int) -> dict:
+    """올린 PDF 소스의 쪽 이미지 수를 로컬 쪽수와 비교한다(2026-10-22, 문제정리 문제 1·5).
+
+    NLM은 스캔 PDF를 약 200쪽에서 끊어 보관했고, 어떤 권은 쪽이 아니라 조각 이미지로 보관했다. 쪽 이미지는
+    처리 완료(READY) 뒤에도 늦게 채워질 수 있어, 수가 기대값에 닿거나 더 늘지 않을 때까지 15초 간격으로 다시 센다.
+    본문은 돌려주지 않고 개수만 센다(질의 대체 아님).
+    """
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + timeout
+    last, same, count, chars = -1, 0, 0, None
+    while True:
+        ft = await client.sources.get_fulltext(notebook_id, source_id)
+        count, chars = len(_page_urls(ft)), ft.char_count
+        if expected and count >= expected:
+            break
+        same = same + 1 if count == last else 0
+        last = count
+        if same >= (2 if count else 3) or loop.time() >= deadline:
+            break
+        await asyncio.sleep(15)
+    out: dict = {"expected_pages": expected, "page_images": count, "char_count": chars}
+    if expected is None:
+        out["status"] = "쪽수 모름"
+    elif count == expected:
+        out["status"] = "일치"
+    elif count == 0:
+        out["status"] = "쪽 이미지 없음"
+        out["note"] = ("텍스트형 PDF라 쪽 이미지를 만들지 않았거나 아직 처리 중일 수 있다. 소스를 지정한 nlm_ask로 "
+                       "마지막 쪽 내용을 물어 끝까지 들어갔는지 확인한다.")
+    elif count < expected:
+        out["status"] = "부족"
+        out["note"] = ("쪽 이미지가 %d개 모자란다. NLM은 백지에 가까운 쪽을 이미지로 만들지 않으므로(2026-10-22 실제 시험: "
+                       "130쪽 조각에서 127개, 끝 쪽은 들어감) 몇 개 차이는 끝이 잘린 것이 아닐 수 있다. 마지막 쪽 이미지"
+                       "(nlm_get_source_page_image pages=%d)를 원본 마지막 쪽과 대조하거나, 소스를 지정한 nlm_ask로 마지막 쪽 "
+                       "내용을 물어 끝까지 들어갔는지 가린다. 잘렸으면 더 작게 나눠 다시 올리자고 보고한다."
+                       % (expected - count, count))
+    else:
+        out["status"] = "조각 의심"
+        out["note"] = ("쪽 이미지가 쪽수보다 많다. 쪽 단위가 아니라 조각 이미지로 보관된 것으로 보이며(55권 사례), "
+                       "쪽 이미지 번호로 기록 쪽을 찾을 수 없다. 사용자에게 보고한다.")
+    return out
+
+
 @mcp.tool()
 @_retry_on_auth_error
 async def nlm_add_source(
@@ -494,9 +552,15 @@ async def nlm_add_source(
     mime_type: str = "",
     wait: bool = True,
     wait_timeout: int = 180,
+    page_check_timeout: int = 180,
 ) -> str:
-    """노트북에 소스를 올린다. 노트북 내용을 바꾸는 도구이므로, 실행 전에 사용자에게
-    어느 노트북에 무엇을 올리는지 알리고 승인을 받는다(2026-10-18 도입).
+    """노트북에 소스를 올린다(2026-10-18 도입). 노트북 내용을 바꾸는 도구다. 사용자가 자료를 주며 올려 달라고
+    했으면 어느 노트북에 몇 개를 올리는지 한 줄로 알리고 바로 올린다. 그 밖의 경우는 먼저 승인을 받는다
+    (2026-10-22, CLAUDE.md 'NLM 소스 갱신').
+
+    150쪽이 넘는 PDF는 통째로 올리지 않는다. NLM이 약 200쪽에서 끊어 보관하므로 ${CLAUDE_PLUGIN_ROOT}/tools/nlm_split.py 로
+    나눈 뒤 nlm_add_manifest 로 올린다. kind=file 로 PDF를 올리면 처리가 끝난 뒤 쪽 이미지 수를 로컬 쪽수와
+    비교해 page_check 로 돌려준다(일치·부족·조각 의심·쪽 이미지 없음).
 
     kind 별 value:
       - file: 로컬 파일 경로(PDF·DOCX·TXT·이미지 등. HWPX는 PDF로 바꿔 올린다). mime_type을 비우면 확장자로 추정
@@ -518,6 +582,7 @@ async def nlm_add_source(
         mime_type: file·drive에서 유형을 직접 지정할 때
         wait: 처리가 끝나(READY) 돌아올 때까지 기다릴지
         wait_timeout: 기다리는 최대 초
+        page_check_timeout: PDF 쪽수 확인에서 쪽 이미지가 채워지기를 기다리는 최대 초(0이면 확인하지 않음)
     """
     client = await _get_client()
     kind = kind.strip().lower()
@@ -527,8 +592,14 @@ async def nlm_add_source(
         p = Path(value).expanduser()
         if not p.is_file():
             return json.dumps({"error": "파일이 없다: " + str(p)}, ensure_ascii=False)
+        pages = _local_pdf_pages(p)
+        if pages and pages > 150:
+            out["warning"] = ("%d쪽 PDF다. NLM은 약 200쪽에서 끊어 보관하므로 nlm_split.py로 나눠 "
+                              "nlm_add_manifest로 올리는 것이 원칙이다." % pages)
         src = await client.sources.add_file(
             notebook_id, p, mime_type or None, wait=wait, wait_timeout=wait_timeout, title=t)
+        if pages and wait and page_check_timeout > 0:
+            out["page_check"] = await _page_check(client, notebook_id, src.id, pages, page_check_timeout)
     elif kind == "url":
         src = await client.sources.add_url(
             notebook_id, value.strip(), wait=wait, wait_timeout=wait_timeout, title=t)
@@ -553,6 +624,115 @@ async def nlm_add_source(
     out["source"] = _format_source(src)
     out["note"] = ("nlm_list_sources로 소스가 들어갔는지 확인하고, 사건 폴더의 notebook.json "
                    "source_count·source_ids를 갱신한다. is_ready가 false면 처리 중이다.")
+    return json.dumps(out, ensure_ascii=False, indent=2)
+
+
+SOURCE_LIMIT = int(os.environ.get("NLM_SOURCE_LIMIT", "300"))  # Pro 기준 노트북당 소스 수(2026-10-22 사용자 확인)
+
+
+def _save_manifest(path: Path, manifest: dict) -> None:
+    tmp = path.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+    os.replace(tmp, path)
+
+
+@mcp.tool()
+@_retry_on_auth_error
+async def nlm_add_manifest(
+    notebook_id: str,
+    manifest_path: str,
+    max_files: int = 5,
+    page_check_timeout: int = 180,
+) -> str:
+    """nlm_split.py 가 만든 manifest.json 의 조각 PDF를 차례로 올리고 조각마다 쪽수를 확인한다(2026-10-22).
+
+    올리기 전 알림·승인은 nlm_add_source 와 같다. 한 번에 max_files 개까지 올리고(도구 호출 시간 제한 대비),
+    올린 조각에는 manifest.json 에 source_id·page_check 를 적어 둔다. 같은 manifest 로 다시 부르면 남은 조각부터
+    잇는다. 노트북에 같은 제목의 소스가 이미 있으면 올리지 않고 그 ID를 적는다(중단 뒤 재개 대비).
+    노트북 소스 수가 NLM_SOURCE_LIMIT(기본 300)를 넘게 되면 멈추고 알린다. 한도(rate limit)에 걸려도 멈춘다.
+
+    끝나면 page_check 가 '일치'가 아닌 조각을 사용자에게 보고한다. 다시 나눠 올리는 일은 보고 뒤에 한다.
+
+    Args:
+        notebook_id: 노트북 ID
+        manifest_path: manifest.json 의 절대 경로
+        max_files: 이번 호출에서 올릴 최대 조각 수
+        page_check_timeout: 조각마다 쪽 이미지가 채워지기를 기다리는 최대 초(0이면 확인하지 않음)
+    """
+    mpath = Path(manifest_path).expanduser()
+    if not mpath.is_file():
+        return json.dumps({"error": "manifest.json이 없다: " + str(mpath)}, ensure_ascii=False)
+    manifest = json.loads(mpath.read_text(encoding="utf-8"))
+    chunks = manifest.get("chunks") or []
+    client = await _get_client()
+    listed = await client.sources.list(notebook_id)
+    # 처리가 끝난 소스만 '이미 있음'으로 본다. 업로드 중 실패해 남은 소스(is_ready false)는 건너뛰지 않고 알린다
+    existing = {s.title: s.id for s in listed if s.is_ready}
+    broken = {s.title: s.id for s in listed if not s.is_ready}
+    n_sources = len(listed)
+    results, stop = [], None
+    for c in chunks:
+        if len([r for r in results if r.get("uploaded")]) >= max_files:
+            break
+        if c.get("source_id"):
+            continue
+        if c["file"] in existing:
+            c.update({"source_id": existing[c["file"]], "note": "이미 노트북에 있어 올리지 않음"})
+            _save_manifest(mpath, manifest)
+            results.append({"file": c["file"], "source_id": c["source_id"], "note": c["note"]})
+            continue
+        if n_sources >= SOURCE_LIMIT:
+            stop = "노트북 소스 수가 %d개 한도에 닿았다. 노트북을 나눠야 한다." % SOURCE_LIMIT
+            break
+        p = Path(c["path"])
+        if not p.is_file():
+            stop = "조각 파일이 없다: " + str(p)
+            break
+        src, err = None, None
+        # 네트워크 오류만 한 번 다시 올린다(2026-10-22 실제 시험에서 upload_finalize 실패 뒤 재시도로 성공).
+        # 처리 실패(SourceProcessingError 등)는 다시 올려도 깨진 소스만 늘었으므로 바로 멈춘다.
+        for attempt in range(2):
+            try:
+                src = await client.sources.add_file(
+                    notebook_id, p, None, wait=True, wait_timeout=300, title=c["file"])
+                break
+            except RateLimitError:
+                err = "rate_limited"
+                break
+            except Exception as e:
+                err = f"{type(e).__name__}: {e}"[:300]
+                n_sources += 1  # 실패해도 깨진 소스가 남을 수 있다
+                if "Network" not in type(e).__name__:
+                    break
+        if src is None:
+            if err == "rate_limited":
+                stop = "rate_limited: NotebookLM 한도에 걸렸다. 한도가 풀린 뒤 같은 manifest로 다시 부른다."
+            else:
+                c["error"] = err
+                _save_manifest(mpath, manifest)
+                stop = "올리기 실패: " + c["file"] + " — " + err
+            break
+        n_sources += 1
+        c["source_id"] = src.id
+        _save_manifest(mpath, manifest)
+        if page_check_timeout > 0:
+            c["page_check"] = await _page_check(client, notebook_id, src.id, c.get("pages"), page_check_timeout)
+            _save_manifest(mpath, manifest)
+        results.append({"file": c["file"], "source_id": src.id, "uploaded": True,
+                        "page_check": c.get("page_check")})
+    remaining = [c["file"] for c in chunks if not c.get("source_id")]
+    not_ok = [{"file": c["file"], "page_check": c["page_check"]} for c in chunks
+              if c.get("page_check") and c["page_check"].get("status") != "일치"]
+    out: dict = {"this_call": results, "remaining": len(remaining), "total": len(chunks),
+                 "page_check_not_ok": not_ok, "notebook_sources": n_sources}
+    if stop:
+        out["stopped"] = stop
+    if broken:
+        out["broken_sources"] = [{"title": t, "source_id": i} for t, i in broken.items()]
+        out["broken_note"] = ("처리되지 않은 소스가 노트북에 남아 있다(업로드 실패 흔적일 수 있음). 지우는 도구가 없으니 "
+                              "사용자에게 NotebookLM 화면에서 지워 달라고 알린다.")
+    out["note"] = ("남은 조각이 있으면 같은 manifest로 다시 부른다. 다 올리면 nlm_list_sources로 확인하고 "
+                   "notebook.json의 source_count·source_ids를 갱신한다. page_check_not_ok는 사용자에게 보고한다.")
     return json.dumps(out, ensure_ascii=False, indent=2)
 
 

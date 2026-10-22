@@ -6,75 +6,29 @@ description: >
   "판례 찾아줘", "관련 판례", "법령 조회", "조문 찾아줘" 등의 요청 시 자동 활성화.
 user-invocable: true
 argument-hint: "[검색 키워드] [옵션: 법원명/연도/사건유형]"
-allowed-tools: mcp__korean-law__search_decisions, mcp__korean-law__get_decision_text, mcp__korean-law__search_law, mcp__korean-law__get_law_text, mcp__korean-law__get_annexes, mcp__korean-law__legal_research, mcp__korean-law__legal_analysis, mcp__korean-law__discover_tools, mcp__korean-law__execute_tool, mcp__aside__repl, mcp__playwright__browser_navigate, mcp__playwright__browser_navigate_back, mcp__playwright__browser_snapshot, mcp__playwright__browser_type, mcp__playwright__browser_click, mcp__playwright__browser_press_key, mcp__playwright__browser_wait_for, mcp__playwright__browser_tabs, mcp__playwright__browser_evaluate, Bash, Write, Edit, Read, Glob
+allowed-tools: mcp__korean-law__search_decisions, mcp__korean-law__get_decision_text, mcp__korean-law__search_law, mcp__korean-law__get_law_text, mcp__korean-law__get_annexes, mcp__korean-law__legal_research, mcp__korean-law__legal_analysis, mcp__korean-law__discover_tools, mcp__korean-law__execute_tool, mcp__aside__repl, mcp__aside__exec, mcp__playwright__browser_navigate, mcp__playwright__browser_navigate_back, mcp__playwright__browser_snapshot, mcp__playwright__browser_type, mcp__playwright__browser_click, mcp__playwright__browser_press_key, mcp__playwright__browser_wait_for, mcp__playwright__browser_tabs, mcp__playwright__browser_evaluate, Bash, Write, Edit, Read, Glob
 ---
 
 # 판례검색 스킬
 
 사용자의 요청을 분석하여 적절한 검색 도구를 선택하고, 결과를 법률 서면에 바로 활용 가능한 형태로 정리한다.
 
-반드시 `${CLAUDE_PLUGIN_ROOT}/rules/search.md`를 Read하여 검색 체계를 확인한 후 작업한다. 판례 검색·법리 연구는 **1차 병행(korean-law API + 법고을)**이 기본이고, 2차(엘박스 등)는 보충이다.
+**검색 절차는 `${CLAUDE_PLUGIN_ROOT}/rules/search.md`가 단일 기준이다.** 시작 전에 반드시 Read하고 그대로 따른다(여기에 절차를 다시 적지 않는다, 2026-10-22). 요지만 적으면: 판례 검색·법리 연구는 **1차 병행(korean-law API + 법고을)**이 기본이고 API 결과가 충분해 보여도 법고을 병행을 생략하지 않는다. 2차(엘박스 → 대법원 포털 → 케이스노트)는 1차가 부족할 때만. 법령 조문 확인은 API 단독(부족 시 law.go.kr). 법고을·엘박스는 Aside 전용이고, Aside를 못 쓰면 결과에 미실행 표시를 남긴다. 서면에 인용할 핵심 판례는 `cite_check`로 폐기·변경 여부를 검증한다.
 
 ## 처리 절차
 
 ### 1단계: 요청 분석
 
-사용자 요청에서 다음을 파악한다.
-
 - **검색 대상**: 판례 / 법령 / 헌법재판소 결정례
-- **핵심 키워드**: 법률 쟁점·사실관계에서 추출
+- **핵심 키워드**: 법률 쟁점·사실관계에서 추출(`${CLAUDE_PLUGIN_ROOT}/rules/search.md` '검색어 설계 원칙')
 - **필터 조건**: 법원명, 사건유형(민사/형사/행정), 연도 범위
 - **목적**: 서면 인용용 / 쟁점 파악용 / 단순 참고용
 
-### 2단계: 1차 검색 — korean-law-mcp (API)
+### 2단계: 검색 실행
 
-브라우저 없이 즉시 실행 가능한 API 기반 검색을 먼저 수행한다.
+`${CLAUDE_PLUGIN_ROOT}/rules/search.md`의 검색 체계(1차-A API → 1차-B 법고을 병행 → 조건부 2차 → cite_check)를 그대로 수행한다. 민사·형사 판례가 모두 필요하면 각각 검색한다. 판시사항·판결요지는 원문 그대로 수집하고 출처 사이트명과 페이지 URL을 함께 기록한다.
 
-| 요청 유형 | 사용 도구 |
-|-----------|-----------|
-| 판례 키워드 검색 | `mcp__korean-law__search_decisions` |
-| 특정 사건번호 조회 | `mcp__korean-law__get_decision_text` |
-| 법령·조문 검색 | `mcp__korean-law__search_law` → `mcp__korean-law__get_law_text` |
-| 별표·서식 조회 | `mcp__korean-law__get_annexes` |
-| 헌재 결정례 | `mcp__korean-law__search_decisions` (헌재 도메인) |
-
-**1차 검색 결과 판단:**
-- **법령·조문 검색만 요청된 경우**: API 결과로 충분하면 4단계로 (부족 시 law.go.kr 보충)
-- **판례 검색·법리 연구인 경우**: API 결과와 무관하게 **2.5단계(법고을 병행)를 반드시 실행**
-
-### 2.5단계: 1차 병행 — 법고을 (판례·법리 연구 시 무조건 실행)
-
-`${CLAUDE_PLUGIN_ROOT}/rules/search.md`의 **"법고을 절차"**를 그대로 따른다. 핵심:
-
-1. **브라우저 경로 확인** (플레이북 0단계): 법고을은 **Aside `mcp__aside__repl`로만** 검색한다(Playwright로 대신하지 않음). Aside가 안 되면 사용자에게 Aside 앱 실행·CLI 설치를 요청하고, 끝내 안 되면 API 결과만으로 진행하되 결과에 "⚠️ 법고을 병행 검색 미실행 (Aside 미연결)" 표시
-2. **검색 결과 URL로 직접 진입**(`/search/precedent/get/list?search_txt=...`, `openTab`)이 기본. UI 조작이 필요하면 `https://lx.scourt.go.kr/search/precedent`에서 `#search_txt`에 `fill` → `#btn_search` `click()`으로 제출한다. 0건이면 UI 검색으로 교차 확인한 뒤 판단
-3. 판례 수집 후 **문헌 탭 클릭** (검색어 자동 승계) → 정확도 정렬로 변경 → 논문·평석·단행본 수집 (서지 정보 포함)
-4. 상세 열람: 팝업 차단 시 onclick의 문서ID로 `/search/detail/precedent/0/[문서ID]` 직접 이동
-
-### 3단계: 2차 검색 — 브라우저 (보충, 조건부)
-
-1차(A+B) 결과가 부족할 때만 실행한다. **`${CLAUDE_PLUGIN_ROOT}/rules/search.md`의 "브라우저 검색 플레이북"을 그대로 따른다** (브라우저 경로 선택, 공통 수칙, 사이트별 URL 패턴·절차, 트러블슈팅 모두 플레이북 기준).
-
-핵심 흐름 요약:
-
-1. **브라우저 경로 확인** (플레이북 0단계): 엘박스는 **Aside 전용**이다. 대법원 포털·케이스노트·law.go.kr은 Aside가 기본이고, 없으면 Chrome+Playwright(포트 9222). 둘 다 안 되면 1차 결과만으로 진행하고 결과에 "⚠️ 2차 보충 검색 미실행 (브라우저 미연결)" 표시. Aside만 안 되는 경우에는 엘박스를 건너뛰고 "⚠️ 엘박스 검색 미실행 (Aside 미연결)"을 표시한다.
-2. **엘박스(lbox.kr)**: Aside로만 검색한다. 모든 PC에서 쓴다(새로 로그인하기 전에 다른 PC의 엘박스 탭을 닫아 달라고 사용자에게 알린다). lbox.kr 탭 안에서 내부 API `POST /gw/research/api/v1/search`를 `fetch`로 불러 검색 → 판결 전문은 `https://lbox.kr/case/[법원명(공백 없음)]/[사건번호]`로 진입 → 판시사항·판결요지 원문 수집. 종전 `/v2/search/...` 주소는 2026-09-09 사이트 개편으로 없어졌다. 절차 전체는 플레이북 ①항
-3. **대법원 포털**: 엘박스에서 못 찾은 경우. SPA이므로 검색창에 입력해 검색한다(Aside `fill`, Playwright `browser_type`)
-4. **케이스노트**: `https://casenote.kr/search/?q=[키워드]` 또는 `https://casenote.kr/[법원명]/[사건번호]` 직접 진입
-5. **법령 보충**: law.go.kr `https://www.law.go.kr/법령/[법령명]/[제N조]`
-
-**병렬 검색**: 민사·형사 판례가 모두 필요하면 각각 검색한다.
-**수집 기준**: 판시사항·판결요지는 원문 그대로, 출처 사이트명과 페이지 URL을 함께 기록한다.
-
-### 3.5단계: 인용 적격성 검증 — cite_check (핵심 판례 필수)
-
-결과 정리에 수록할 핵심 판례(특히 서면 인용 예정)는 `mcp__korean-law__legal_analysis(mode='cite_check', caseNumber=...)`로 폐기·변경 여부를 검증한다 (`${CLAUDE_PLUGIN_ROOT}/rules/search.md` "판례 인용 전 폐기·변경 검증 의무" 참조).
-
-- "변경·폐기 신호 감지" → 결과에서 제외하거나 **[폐기·변경됨 — 인용 금지]** 명시, 신호를 낸 후속 판례로 대체 검토
-- "계속 인용 추정" → 결과에 인용 적격 표시
-- cite_check가 반환하는 후속 인용 목록에서 더 최신·더 적합한 판례가 발견되면 수집 대상에 추가
-
-### 4단계: 결과 정리
+### 3단계: 결과 정리
 
 1차·2차 검색 결과를 통합하여 다음 형식으로 출력한다.
 
@@ -106,8 +60,6 @@ allowed-tools: mcp__korean-law__search_decisions, mcp__korean-law__get_decision_
 대법원 ○○○○. ○. ○○. 선고 ○○다○○○○○ 판결
 ```
 
----
-
 ### 추가 검색 제안
 
 - [관련 키워드 1]로 추가 검색 가능
@@ -115,39 +67,26 @@ allowed-tools: mcp__korean-law__search_decisions, mcp__korean-law__get_decision_
 
 ---
 
-### 5단계: 결과 저장
+### 4단계: 결과 저장
 
-검색 결과를 아래 위치에 MD 파일로 저장한다.
+**사건명이 있는 경우**(요청에 사건명이 포함되거나 현재 사건 폴더가 특정된 경우): `cases\[사건명]\input\참고자료\판례검색_[오늘날짜].md`에 3단계 형식 그대로 저장한다. 같은 날짜 파일이 있으면 `_2.md`, `_3.md` 순.
 
-**사건명이 있는 경우** (요청에 사건명이 포함되거나 현재 사건 폴더가 특정된 경우):
-```
-cases\[사건명]\input\참고자료\판례검색_[오늘날짜].md
-```
+**사건명이 없는 경우**(단독 검색): "검색 결과를 저장할 사건이 있으시면 사건명을 알려주세요. 없으면 저장 없이 진행합니다."라고 묻고, 사건명이 있으면 저장, 없으면 생략.
 
-**사건명이 없는 경우** (단독 검색):
-- 사용자에게 확인:
-  > "검색 결과를 저장할 사건이 있으시면 사건명을 알려주세요. 없으면 저장 없이 진행합니다."
-- 사건명 제공 시 위 경로에 저장, 없으면 저장 생략
-
-저장 파일 내용은 4단계 결과 정리 형식 그대로 저장한다.
-동일 날짜에 이미 파일이 있으면 `판례검색_[날짜]_2.md`, `_3.md` 순으로 저장한다.
-
-### 5.5단계: strategy.md 반영 (strategy.md가 있는 경우)
+### 5단계: strategy.md 반영 (strategy.md가 있는 경우)
 
 `cases/[사건명]/strategy.md`가 있으면 검색 결과를 해당 쟁점에 반영한다. 별도 판례 파일을 만들지 않는다.
 
-1. §1 쟁점 전략표의 해당 쟁점 **"우리 핵심 무기"** 칸에 사건번호를 추가한다 (상대방에게 유리한 판례면 그 사실을 함께 적는다).
-2. 승부처 쟁점이면 §2 승부처 상세의 **"핵심 법령·판례"**에 사건번호를 추가한다. 원문은 여기에 옮겨 적지 않는다 — 서면 작성 시 확보한다.
+1. §1 쟁점 전략표의 해당 쟁점 **"우리 핵심 무기"** 칸에 사건번호를 추가한다(상대방에게 유리한 판례면 그 사실을 함께 적는다).
+2. 승부처 쟁점이면 §2 승부처 상세의 **"핵심 법령·판례"**에 사건번호를 추가한다. 원문은 여기에 옮겨 적지 않는다(서면 작성 시 확보).
 3. 검색 결과 파일에는 판례별로 아래를 남긴다.
    - 사건번호, 판시사항(원문), 판결요지(원문), 본건 적용 요약, 유리/불리 판정
-   - 판시사항·판결요지는 **판결문 원문 그대로** 수록 (요약·수정·의역 금지)
+   - 판시사항·판결요지는 **판결문 원문 그대로** 수록(요약·수정·의역 금지)
    - **판시 논리 구조 분석(필수)**: 판시 요지의 논리 연결자를 분해 — 택일적(or) / 누적적(and) / 원칙-예외 / 다단계 요건
    - **결론 역검산(필수)**: 우리 측이 도출하려는 결론이 판시 요지에서 논리적으로 성립하는지 역산
    - **활용 제한(필수)**: [양면적]·[불리] 판정 또는 역검산 실패 판례는 "보조 인용만 허용" 명시
    - 확인되지 않은 정보는 `[미확인]`으로 표시하고 창작하지 않음
 4. 새 판례가 쟁점의 유불리 판정을 바꾸면 strategy.md 갱신을 사용자에게 제안한다.
-
----
 
 ## 중요 규칙
 
@@ -156,7 +95,8 @@ cases\[사건명]\input\참고자료\판례검색_[오늘날짜].md
 3. **서면 활용 관점** 유지: 단순 나열이 아닌, 현재 사건에서의 활용 방안 제시
 4. **모호한 결과**: 직접 링크를 제공하고 수동 확인을 안내한다
 5. **법령 조문**: 현행 법령 기준으로 조문 번호·내용을 정확히 표기한다
-6. **1차 병행 의무**: 판례 검색·법리 연구는 API 결과가 충분해 보여도 법고을 병행을 생략하지 않는다. 2차(엘박스 등)만 조건부다. 법령 조문 확인은 API 단독으로 충분.
+6. **1차 병행 의무**: 판례 검색·법리 연구는 법고을 병행을 생략하지 않는다. 2차만 조건부다.
+7. **서면 작성 중에는 승인 뒤에만**: 새 판례 검색은 `${CLAUDE_PLUGIN_ROOT}/rules/writing.md` 「판례 검색 승인 원칙」을 따른다.
 
 ## 호출 예시
 

@@ -50,9 +50,11 @@ import sys
 import tempfile
 import time
 
-sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8")
-sys.stdin = io.TextIOWrapper(sys.stdin.buffer, encoding="utf-8", errors="replace")
-sys.stderr = io.TextIOWrapper(sys.stderr.buffer, encoding="utf-8", errors="replace")
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from gate_common import (setup_io, HWPX_GEN, load_hook_input, hook_session_id,  # noqa: E402
+                         case_dirs_in_command, self_path)
+
+setup_io()
 
 # 기록은 프로젝트 루트 단위로 둔다. os.getcwd()를 그대로 쓰면 Claude가 Bash에서 cd 한 뒤
 # 작업 폴더가 바뀌어 같은 프로젝트인데도 다른 기록 파일을 찾는 사고가 났다(2026-09-19).
@@ -75,9 +77,7 @@ def _project_root():
 PROJECT = _project_root()
 GATE_DIR = os.path.join(tempfile.gettempdir(), "claude-style-gate")
 # 플러그인으로 설치되면 CLAUDE_PLUGIN_ROOT/tools/ 에, 저장소에서는 ${CLAUDE_PLUGIN_ROOT}/tools/ 에 있다
-_PLUGIN = os.environ.get("CLAUDE_PLUGIN_ROOT")
-SELF = (os.path.join(_PLUGIN, "tools", "style_gate.py") if _PLUGIN
-        else "${CLAUDE_PLUGIN_ROOT}/tools/style_gate.py").replace("\\", "/")
+SELF = self_path("style_gate.py")
 
 # 문서 작성 요청으로 볼 낱말. 넓게 잡는다. 오탐이면 Claude가 문맥으로 걸러도 된다
 DOC_WORDS = r"(준비서면|답변서|소장|항소이유서|상고이유서|의견서|고소장|고발장|검토서|검토의견|계약서|" \
@@ -94,34 +94,44 @@ ANSWER_CMD = ("`py " + SELF + " answer --template yes|no --type 일반|법률문
               "[--priority 양식|메카곽|자율]`")
 
 
-def marker_path():
+def marker_path(session_id=None):
+    """기록 파일. 2026-10-22부터 세션별(<프로젝트 해시>-<세션 ID 앞 12자>.json)이라 같은 폴더의 다른 세션이
+    지우지 못한다. 세션 ID를 모르면(환경변수 없이 직접 실행) 프로젝트 단위 파일을 쓴다."""
     os.makedirs(GATE_DIR, exist_ok=True)
     key = hashlib.md5(PROJECT.lower().encode()).hexdigest()[:12]
+    if session_id:
+        key += "-" + hashlib.md5(session_id.encode("utf-8")).hexdigest()[:12]
     return os.path.join(GATE_DIR, key + ".json")
 
 
-def read_marker():
-    try:
-        with open(marker_path(), encoding="utf-8") as f:
-            return json.load(f)
-    except Exception:
-        return None
+def read_marker(session_id=None):
+    """이 세션의 기록, 없으면 프로젝트 단위 기록(세션 ID 없이 answer 한 경우)."""
+    for p in ([marker_path(session_id)] if session_id else []) + [marker_path(None)]:
+        try:
+            with open(p, encoding="utf-8") as f:
+                return json.load(f)
+        except Exception:
+            continue
+    return None
 
 
 def is_doc_request(prompt: str) -> bool:
     return bool(re.search(DOC_WORDS, prompt) and re.search(WRITE_WORDS, prompt))
 
 
-def cmd_prompt():
-    data = json.load(sys.stdin)
+def cmd_prompt(data=None):
+    data = load_hook_input(data)
     prompt = data.get("prompt", "") or ""
-    if not is_doc_request(prompt) or read_marker():
+    if not is_doc_request(prompt) or read_marker(hook_session_id(data)):
         return
     ctx = (
-        "[문서 작성 게이트] 이 메시지는 문서 작성 요청으로 보인다. 사용자 지시(2026-09-18, 예외 없음): "
-        "자료를 읽거나 strategy.md를 확인하거나 스킬을 부르기 전에, 첫 답변에서 아래 질문을 반드시 AskUserQuestion 도구(선택 창)로 묻고 "
-        "답을 기다린다. 답을 받으면 " + ANSWER_CMD + " 으로 기록한 뒤에 작성에 들어간다. "
-        "양식 있음+법률문서이면 3번 답(--priority)이 없는 한 기록되지 않는다. 기록 전에는 workspace/·output/에 쓸 수 없다.\n"
+        "[문서 작성 게이트] 이 메시지에 문서 작성 낱말이 들어 있다. 사건 문서(서면·의견서·고소장·검토서·보고서 등) "
+        "작성 요청이면 사용자 지시(2026-09-18, 예외 없음)대로, 자료를 읽거나 strategy.md를 확인하거나 스킬을 부르기 전에 "
+        "첫 답변에서 아래 질문을 반드시 AskUserQuestion 도구(선택 창)로 묻고 답을 기다린다. 답을 받으면 " + ANSWER_CMD +
+        " 으로 기록한 뒤에 작성에 들어간다. 양식 있음+법률문서이면 3번 답(--priority)이 없는 한 기록되지 않는다. "
+        "기록 전에는 workspace/·output/에 쓸 수 없다. "
+        "사건 문서 작성 요청이 아니면(규칙·스킬·시스템 손질, 조사·보고, 자동 알림 등) 이 지시를 무시한다"
+        "(2026-10-22 사용자 결정, ${CLAUDE_PLUGIN_ROOT}/rules/style.md 2절. 훅은 낱말만 보므로 오탐이 있다).\n"
         + QUESTIONS
     )
     print(json.dumps({"hookSpecificOutput": {"hookEventName": "UserPromptSubmit",
@@ -135,7 +145,7 @@ def deny(reason):
 
 
 # ---------------- 법률문서 층(meka-gwak) 측정 기록 ----------------
-MEKA_PY = os.environ.get("MEKA_PYTHON") or ".meka-venv/Scripts/python.exe"
+MEKA_PY = os.environ.get("MEKA_PYTHON") or os.path.join(PROJECT, "_system", ".meka-venv", "Scripts", "python.exe").replace("\\", "/")
 MEKA_CHECK = os.path.join(os.path.expanduser("~"), ".claude", "skills", "meka-gwak", "scripts", "style_check.py")
 LOG_NAME = "_style_log.jsonl"
 MEASURE_CMD = ("`py " + SELF + " measure --file <원고> --domain civil|criminal|administrative "
@@ -172,8 +182,8 @@ def measured_ok(case_dir, text):
     return False
 
 
-def is_legal_type():
-    rec = read_marker()
+def is_legal_type(session_id=None):
+    rec = read_marker(session_id)
     return bool(rec and rec.get("type") == "법률문서")
 
 
@@ -460,43 +470,47 @@ def cmd_measure(args):
     print(("재측정 기록(퇴고 후)" if args.before else "측정 기록(퇴고 전)") + f": {rec['file']}\n결과: {rec['result']}\n검토 신호: {sig}")
 
 
-def cmd_bash():
-    data = json.load(sys.stdin)
+def cmd_bash(data=None):
+    """한글·워드 파일을 만드는 명령(gate_common.HWPX_GEN. 2026-10-22 네 게이트 공통 목록)을 법률문서 유형에서
+    돌릴 때, 원고의 지금 내용에 '퇴고 후 재측정' 기록이 없으면 막는다. 원고는 명령에 적힌 .md 인자(실제 파일),
+    없으면 사건 폴더의 workspace/_원고/*.md 전부로 본다."""
+    data = load_hook_input(data)
     cmd = (data.get("tool_input") or {}).get("command", "") or ""
-    if "gen_hwpx.py" not in cmd or not is_legal_type():
-        return
-    import shlex
-    try:
-        toks = shlex.split(cmd.replace("\\", "/"), posix=True)
-    except ValueError:
-        toks = cmd.split()
-    src = None
-    for i, t in enumerate(toks):
-        if t.endswith("gen_hwpx.py") and i + 1 < len(toks):
-            src = toks[i + 1]; break
-    if not src:
+    if not HWPX_GEN.search(cmd) or not is_legal_type(hook_session_id(data)):
         return
     cwd = data.get("cwd") or os.getcwd()
     m = re.search(r"cd\s+\"?([^\"&;]+?)\"?\s*(&&|;)", cmd)
-    if m and not os.path.isabs(src):
+    if m:
         cwd = m.group(1).strip()
-    path = src if os.path.isabs(src) else os.path.join(cwd, src)
-    case_dir = case_dir_of(path)
-    if not case_dir or not os.path.exists(path):
-        return
-    if not measured_ok(case_dir, read_text(path)):
-        deny(style_block_reason("한글 파일로 만들 원고(" + os.path.basename(path) + ")"))
+    mds = []
+    for a, b, c in re.findall(r'"([^"]+)"|\'([^\']+)\'|(\S+)', cmd):
+        t = (a or b or c).replace("\\", "/")
+        if not t.lower().endswith(".md"):
+            continue
+        p = t if os.path.isabs(t) else os.path.join(cwd, t)
+        if os.path.isfile(p):
+            mds.append(os.path.abspath(p))
+    if not mds:
+        import glob
+        for cd in case_dirs_in_command(cmd, cwd):
+            mds += glob.glob(os.path.join(cd, "workspace", "_원고", "*.md"))
+    for path in mds:
+        case_dir = case_dir_of(path)
+        if case_dir and not measured_ok(case_dir, read_text(path)):
+            deny(style_block_reason("한글 파일로 만들 원고(" + os.path.basename(path) + ")"))
+            return
 
 
-def cmd_write():
-    data = json.load(sys.stdin)
+def cmd_write(data=None):
+    data = load_hook_input(data)
+    sid = hook_session_id(data)
     ti = data.get("tool_input") or {}
     path = ti.get("file_path", "") or ""
     norm = path.replace("\\", "/").lower()
     if not re.search(r"/cases/[^/]+/(workspace|output)/", norm):
         return
-    if read_marker():
-        if is_legal_type() and re.search(r"/cases/[^/]+/output/", norm):
+    if read_marker(sid):
+        if is_legal_type(sid) and re.search(r"/cases/[^/]+/output/", norm):
             _check_output_write(path, ti, data.get("tool_name", ""))
         return
     reason = (
@@ -537,18 +551,34 @@ def cmd_answer(args):
         sys.stderr.write("기록 거부: 양식 있음 + 법률문서 조합은 양식 문체와 메카곽 문체가 겹친다. "
                          "사용자에게 '① 양식 우선 ② 메카곽 우선 ③ 제가 선택' 중 하나를 묻고 --priority 로 넘겨라.\n")
         sys.exit(2)
+    sid = hook_session_id(None)  # Claude가 Bash로 실행하면 CLAUDE_CODE_SESSION_ID가 있다
     rec = {"template": args.template, "type": args.type,
            "priority": args.priority if overlap else None,
+           "session": sid or None,
            "at": time.strftime("%Y-%m-%d %H:%M:%S")}
-    with open(marker_path(), "w", encoding="utf-8") as f:
+    with open(marker_path(sid), "w", encoding="utf-8") as f:
         json.dump(rec, f, ensure_ascii=False)
-    print(f"기록: 양식={args.template}, 유형={args.type}, 우선={rec['priority'] or '해당 없음'}")
+    print(f"기록: 양식={args.template}, 유형={args.type}, 우선={rec['priority'] or '해당 없음'}"
+          + ("" if sid else " (세션 ID 없음: 프로젝트 단위로 기록)"))
 
 
-def cmd_reset():
+def cmd_reset(data=None):
+    """새 세션이 열릴 때(startup·clear) 그 세션의 기록과 프로젝트 단위 기록을 지우고, 7일 지난 기록 파일을 정리한다.
+    다른 세션의 기록은 건드리지 않는다(2026-10-22)."""
+    data = load_hook_input(data)
+    sid = hook_session_id(data)
+    for p in {marker_path(sid), marker_path(None)}:
+        try:
+            os.remove(p)
+        except FileNotFoundError:
+            pass
     try:
-        os.remove(marker_path())
-    except FileNotFoundError:
+        cutoff = time.time() - 7 * 86400
+        for fn in os.listdir(GATE_DIR):
+            fp = os.path.join(GATE_DIR, fn)
+            if fn.endswith(".json") and os.path.getmtime(fp) < cutoff:
+                os.remove(fp)
+    except Exception:
         pass
 
 

@@ -1,5 +1,5 @@
 {
-  "description": "세션 종료 알림, 세션 시작 시 output style 확인, 문서 작성 전 문체 질문 강제, 원본 대조 기록 없는 output/ 쓰기 차단, 요지·본문 대조 기록 없는 output/ 쓰기·한글 생성 차단, 논리 점검 기록 없는 대상 사건의 output/ 쓰기·한글 생성 차단",
+  "description": "세션 종료 알림, 세션 시작(startup·clear) 때 output style 확인과 MCP 패키지 새 버전 알림, 문서 작성 전 문체 질문 강제, 기록 없는 사건 폴더 쓰기·한글 생성 차단(문체·원본 대조·자료 확인·요지 대조·논리 점검 다섯 게이트를 tools/gates.py가 한 프로세스로 돌린다), NotebookLM 원문 도구 사용 조건과 질의 기록",
   "hooks": {
     "Stop": [
       {
@@ -15,16 +15,16 @@
     ],
     "SessionStart": [
       {
-        "matcher": "",
+        "matcher": "startup|clear",
         "hooks": [
           {
             "type": "command",
             "command": "py \"${CLAUDE_PLUGIN_ROOT}/tools/session_start.py\"",
-            "timeout": 15
+            "timeout": 20
           },
           {
             "type": "command",
-            "command": "py \"${CLAUDE_PLUGIN_ROOT}/tools/style_gate.py\" reset",
+            "command": "py \"${CLAUDE_PLUGIN_ROOT}/tools/gates.py\" reset",
             "timeout": 10
           }
         ]
@@ -36,7 +36,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "py \"${CLAUDE_PLUGIN_ROOT}/tools/style_gate.py\" prompt",
+            "command": "py \"${CLAUDE_PLUGIN_ROOT}/tools/gates.py\" prompt",
             "timeout": 10
           }
         ]
@@ -48,23 +48,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "py \"${CLAUDE_PLUGIN_ROOT}/tools/style_gate.py\" write",
-            "timeout": 10
-          },
-          {
-            "type": "command",
-            "command": "py \"${CLAUDE_PLUGIN_ROOT}/tools/source_gate.py\" write",
-            "timeout": 10
-          },
-          {
-            "type": "command",
-            "command": "py \"${CLAUDE_PLUGIN_ROOT}/tools/summary_gate.py\" write",
-            "timeout": 10
-          },
-          {
-            "type": "command",
-            "command": "py \"${CLAUDE_PLUGIN_ROOT}/tools/logic_gate.py\" write",
-            "timeout": 10
+            "command": "py \"${CLAUDE_PLUGIN_ROOT}/tools/gates.py\" write",
+            "timeout": 15
           }
         ]
       },
@@ -73,12 +58,29 @@
         "hooks": [
           {
             "type": "command",
-            "command": "py \"${CLAUDE_PLUGIN_ROOT}/tools/summary_gate.py\" bash",
-            "timeout": 10
-          },
+            "command": "py \"${CLAUDE_PLUGIN_ROOT}/tools/gates.py\" bash",
+            "timeout": 15
+          }
+        ]
+      },
+      {
+        "matcher": "nlm_get_source_page_image|nlm_get_source_text|nlm_find_in_source",
+        "hooks": [
           {
             "type": "command",
-            "command": "py \"${CLAUDE_PLUGIN_ROOT}/tools/logic_gate.py\" bash",
+            "command": "py \"${CLAUDE_PLUGIN_ROOT}/tools/gates.py\" source",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "mcp__.*nlm_.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "py \"${CLAUDE_PLUGIN_ROOT}/tools/gates.py\" log",
             "timeout": 10
           }
         ]

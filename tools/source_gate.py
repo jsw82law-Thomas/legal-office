@@ -25,16 +25,16 @@ import os
 import re
 import sys
 
-sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8")
-sys.stdin = io.TextIOWrapper(sys.stdin.buffer, encoding="utf-8", errors="replace")
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from gate_common import setup_io, load_hook_input, self_path  # noqa: E402
+
+setup_io()
 
 CHECK_FILE = "04b_source_check.md"
 HEADER = "| 서면 기재 항목 |"
 NONE_MARK = "대조 항목 없음"
 
-_PLUGIN = os.environ.get("CLAUDE_PLUGIN_ROOT")
-SELF = (os.path.join(_PLUGIN, "tools", "source_gate.py") if _PLUGIN
-        else "${CLAUDE_PLUGIN_ROOT}/tools/source_gate.py").replace("\\", "/")
+SELF = self_path("source_gate.py")
 
 
 def case_dir_of(path: str):
@@ -75,8 +75,8 @@ def verdict(case_dir: str):
     return True, ""
 
 
-def cmd_write():
-    data = json.load(sys.stdin)
+def cmd_write(data=None):
+    data = load_hook_input(data)
     path = (data.get("tool_input") or {}).get("file_path", "") or ""
     case_dir = case_dir_of(path)
     if not case_dir:

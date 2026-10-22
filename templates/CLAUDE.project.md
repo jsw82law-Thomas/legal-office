@@ -20,7 +20,7 @@
 - **점검**: 저장·전달 전에 문단마다 "처음 읽는 사람이 이 문단만 읽고 이해하는가"를 점검한다. 윤문 스킬은 이 점검을 통과한 뒤 표면 다듬기에만 쓴다.
 
 ## 프로젝트 개요
-법원 제출용 서면을 작성하는 AI 시스템. 각 사건에는 `strategy.md` 전략서 1개 파일로 승부처·무기·상대방 주장·증거 공백을 기록하고, 사실관계·증거·판례 등 정보는 NotebookLM에서 직접 조회한다. 서면 작성 시 **메인이 단일 컨텍스트에서 직접** 게이트 11개를 통과하며 작성한다.
+법원 제출용 서면과 검토보고서를 쓰는 AI 시스템. 각 사건에는 `strategy.md` 전략서 1개 파일로 승부처·무기·상대방 주장·증거 공백을 기록하고, 사실관계·증거는 사건 자료의 원본을 직접 읽어 확인한다. 서면은 **메인이 단일 컨텍스트에서 직접** 게이트 0~11을 지나며 쓴다(플러그인 루트의 `rules/writing.md`, 공통 단계는 `skills/_common/writing_steps.md`).
 
 이 시스템의 스킬·규칙·도구는 **legal-office 플러그인**으로 설치되어 있다.
 
@@ -32,9 +32,10 @@
 - **자료 검토 (2026-10-22 개편)**: 사건 자료는 이 PC의 파일을 직접 읽는다. 사건 폴더 `sources.json`(자료 목록, 큰 원본은 경로만)에 등록하고 플러그인 루트의 `tools/preprocess.py`로 쪽별 텍스트(스캔은 Windows 내장 OCR)와 표·사진 쪽 확인용 PDF를 만든다. 조회는 위치 특정 → 낱말 검색 → 해당 쪽 텍스트 → 숫자·이름·인용·쪽 번호는 원본 쪽 그림 대조(`preprocess.py --page`). NotebookLM은 사용자가 지시할 때만 보조
 - **전략 참조**: 사건당 `strategy.md` 1개 파일. 쟁점별 유불리·승부처·무기·공백 등 전략적 판단만 기록
 - **공방 기록**: 사건당 `record.md` — 서면 연표·주장-반박 스레드·미반박 과제 (`사건정리` 스킬이 관리)
-- **서면 작성**: 메인 단일 컨텍스트 + 게이트 11개. 자료 확인 원칙(상세화) 적용
+- **서면 작성**: 메인 단일 컨텍스트 + 게이트 0~11. 자료 확인 원칙(상세화) 적용
 - **요지·본문 대조 (2026-10-02)**: 요지·개요가 있는 산출물은 저장 전에 요지·소결과 본문의 범죄명(쟁점)·결론을 양방향으로 대조하고, 근거 판례가 없는 착안은 지운다. 플러그인 루트의 `rules/writing.md` 게이트 8의2. 훅(`tools/summary_gate.py`)이 대조 기록(`workspace/04c_summary_match.md`)과 원고 해시가 없는 `output/` 쓰기·한글 생성을 막는다
 - **원본 대조**: 서면에 옮기는 금액·날짜·이름·문언·인용은 ① 전처리 텍스트와 대조하고 ② 스캔·표·사진에서 온 것은 원본 쪽 그림으로 대조하며 ③ 그래도 판독되지 않을 때만 사용자 확인을 받고 ④ `workspace/04b_source_check.md`에 기록한다(게이트 10). 플러그인 훅 `source_gate.py`가 기록 없는 `output/` 쓰기를 막는다. 상세는 `rules/writing.md` "원본 대조 원칙"
+- **훅 강제**: 자료 확인(`nlm_gate.py`), 원본 대조(`source_gate.py`, 게이트 10), 문체 질문·측정(`style_gate.py`), 요지 대조(`summary_gate.py`), 논리 점검(`logic_gate.py`). 다섯을 플러그인 루트의 `tools/gates.py`가 한 번에 돌린다. 상세는 `rules/writing.md`·`rules/style.md`
 
 ## 규칙 파일 참조
 
@@ -43,8 +44,10 @@
 | 트리거 조건 | 반드시 Read할 파일 |
 |------------|-------------------|
 | 판례·법령 검색 작업 시 | `rules/search.md` |
-| 서면 작성 작업 시 | `rules/writing.md`, `rules/strategy.md` |
+| 서면 작성 작업 시 (strategy.md가 없으면 구축부터 제안) | `rules/writing.md`, `rules/strategy.md`, `skills/_common/writing_steps.md` |
+| 문서 작성 요청 시(종류 불문)·윤문 시 | `rules/style.md` |
 | 사건 추가·폴더 생성·파일 전처리 시 | `rules/structure.md` |
+| 한글 파일을 만들거나 사용자가 고친 한글 파일을 손볼 때 | `rules/hwpx.md` |
 | 스킬 실행 시 | `rules/skills.md` |
 | 사용자가 스킬 목록을 물을 때 | `rules/skill_list.md` (그대로 출력, 다시 쓰지 않음) |
 | 전략서 구축·업데이트 시 | `rules/strategy.md` |
@@ -54,16 +57,18 @@
 
 ## 운영 규칙
 - **한국어 윤문 스킬 구분 (2026-09-18)**: 이미 쓴 글의 번역체·AI 티를 고칠 때, 짧은 글(답변·이메일·몇 문단)은 `korean-humanizer`(k-skill), 긴 글(의견서·서면 수십 쪽)이나 변경률 검증이 필요할 때는 `humanize-korean`(im-not-ai 플러그인, 사전 채점·다중 호출·변경률 스크립트 판정)을 쓴다. 둘은 같은 방법론이라 한 글에 둘 다 돌리지 않는다.
-- **세션 시작 시 output style 질문 (2026-09-18)**: 플러그인 훅(`tools/session_start.py`)이 세션마다 상태를 알려 준다. 첫 답변을 내기 전에 반드시 "이 세션에 fluent-korean output style을 적용할까요?"라고 **AskUserQuestion 도구(선택 창)**로 먼저 묻는다. 글로 묻지 않는다. output style 파일은 플러그인 루트의 `output-styles/fluent-korean.md`(snflkd/fluent-korean 원본 그대로)이고, 켜는 방법은 ONBOARDING.md 참조.
-- **문서 작성 전 두 가지 질문 (2026-09-18, 예외 없음)**: 사용자가 어떤 문서든 작성을 시키면(서면·의견서·고소장·검토서·계약서·요약 등 종류 불문), 자료를 읽거나 strategy.md를 확인하기 전에 반드시 먼저 아래 질문을 **AskUserQuestion 도구(선택 창)**로 묻고 답을 받은 뒤에 작성에 들어간다. 글로 묻지 않는다. 1·2번은 한 창에 같이 묻고, 3번은 1·2번 답이 '있음'+'법률문서'일 때만 이어서 묻는다. 묻지 않고 쓰기 시작하지 않는다.
-  **훅이 강제한다**: 플러그인 루트의 `tools/style_gate.py`. 작성 요청이 들어오면 UserPromptSubmit 훅이 질문 지시를 끼워 넣고, 답을 기록하기 전에는 PreToolUse 훅이 `cases/*/workspace/`·`cases/*/output/` 쓰기를 막는다. 답을 받으면 `py "${CLAUDE_PLUGIN_ROOT}/tools/style_gate.py" answer --template yes|no --type 일반|법률문서 [--priority 양식|메카곽|자율]`으로 기록한다. 기록은 세션이 새로 열리면 지워진다.
+- **세션 시작 시 output style 질문 (2026-09-18)**: 플러그인 훅(`tools/session_start.py`)이 세션마다 상태를 알려 준다. 첫 답변을 내기 전에 반드시 "이 세션에 fluent-korean output style을 적용할까요?"라고 **AskUserQuestion 도구(선택 창)**로 먼저 묻는다. 글로 묻지 않는다. output style 파일은 플러그인 루트의 `output-styles/fluent-korean.md`(snflkd/fluent-korean 원본 그대로)이고, 켜는 방법은 ONBOARDING.md 참조. 이 훅은 새 세션이 열릴 때(startup)와 `/clear` 때만 실행되고, 대화가 압축되거나 이전 세션을 다시 열 때는 다시 묻지 않는다.
+- **문서 작성 전 두 가지 질문 (2026-09-18, 예외 없음)**: 사용자가 사건 문서(서면·의견서·고소장·검토서·보고서 등) 작성을 시키면, 자료를 읽거나 strategy.md를 확인하기 전에 반드시 먼저 아래 질문을 **AskUserQuestion 도구(선택 창)**로 묻고 답을 받은 뒤에 작성에 들어간다. 글로 묻지 않는다. 1·2번은 한 창에 같이 묻고, 3번은 1·2번 답이 '있음'+'법률문서'일 때만 이어서 묻는다. 묻지 않고 쓰기 시작하지 않는다.
+  **훅이 강제한다**: 플러그인 루트의 `tools/style_gate.py`. 작성 요청이 들어오면 UserPromptSubmit 훅이 질문 지시를 끼워 넣고, 답을 기록하기 전에는 PreToolUse 훅이 `cases/*/workspace/`·`cases/*/output/` 쓰기를 막는다. 답을 받으면 `py "${CLAUDE_PLUGIN_ROOT}/tools/style_gate.py" answer --template yes|no --type 일반|법률문서 [--priority 양식|메카곽|자율]`으로 기록한다. 기록은 세션별로 남아 같은 폴더의 다른 세션이 지우지 못하고, 새 세션이 열리면 그 세션의 기록을 새로 시작한다. 훅은 메시지의 낱말만 보므로 규칙·시스템 손질처럼 사건 문서가 아닌 요청에도 지시문이 붙을 수 있는데, 그런 경우는 문맥으로 걸러 묻지 않는다.
   1. **"작성에 앞서 학습 시킬 문체 양식이 있으십니까"** — 양식저장 스킬을 발동할지 정하는 질문. 있다고 하면 양식저장을 먼저 돌려 `_style_analysis.md`를 만들고 그 문체로 쓴다.
   2. **"문체 유형은 일반·법률문서 중 어느 것으로 할까요"** — 답에 따라 아래를 적용한다. 양식(1번)과 유형(2번)이 겹치면 3번 답에 따른다.
      - **일반**: output style(fluent-korean)만 적용한다. 추가 도구 없음.
   3. **(1번 '있음' + 2번 '법률문서'일 때만) "양식 문체와 메카곽 문체가 겹치면 어느 쪽을 우선할까요: ① 양식 우선 ② 메카곽 우선 ③ 제가 문장·내용에 따라 선택"** — 이 조합에서는 `--priority 양식|메카곽|자율` 없이는 기록이 거부되므로 반드시 묻는다. 기본 원칙은 어느 층(output style·양식 예문·메카곽 예문)을 어느 문장에 쓸지 Claude가 고르는 것이지만, 양식과 메카곽이 겹치는 경우만은 사용자가 고른다.
      - **법률문서**: `meka-gwak` 스킬(`~/.claude/skills/meka-gwak/`)을 문체 층으로 얹는다. 기존 게이트 체계(rules/writing.md)는 그대로 두고, 작성 중에는 `style_check.py examples`로 같은 기능의 판결문 예문을 검색해 어휘·절 연결을 참고하며, 저장 전에 `style_check.py check`로 측정 → 퇴고 → `--before`로 재측정한다. 파이썬은 작업 폴더의 `.meka-venv/Scripts/python.exe`(ONBOARDING.md의 meka-gwak 설치 절차로 만든 가상환경). 분야는 `civil`/`criminal`/`administrative`, 문서 종류는 `complaint`/`brief`/`opinion` 등 실제 역할대로 지정한다. 문장 길이는 참고 수치일 뿐이고 길이 때문에 문장을 나누거나 합치지 않는다.
-- **서면 작성 전 strategy.md 확인**: 서면 작성 요청을 받으면 해당 사건의 `strategy.md` 존재 여부를 먼저 확인한다. 있으면 전략 참조로 사용하고, 없으면 구축을 먼저 제안한다. 사실관계·증거 등 정보는 NotebookLM(1차) 또는 input\ 직접 읽기(폴백)로 조회한다.
-- **HWPX 변환 기능 폐지**: 모든 서면 작성 스킬은 MD 산출물 생성으로 종결한다. HWPX 형식이 필요한 경우 사용자가 한글에서 수동으로 변환한다 (`rules/hwpx.md` 참조).
+- **서면 작성 전 strategy.md 확인**: 서면 작성 요청을 받으면 해당 사건의 `strategy.md` 존재 여부를 먼저 확인한다. 있으면 전략 참조로 사용하고, 없으면 구축을 먼저 제안한다. 사실관계·증거는 사건 자료 목록(`sources.json`)에 등록된 원본의 전처리 텍스트와 원본 쪽 그림으로 확인한다(게이트 0). NotebookLM은 사용자가 지시할 때만 보조로 쓴다.
+- **사건 자료 갱신**: 사용자가 자료를 주면 플러그인 루트의 `tools/preprocess.py "cases\[사건명]" --add <파일|폴더>`로 등록하고 텍스트를 만든 뒤 확인용 PDF 위치를 알린다(`rules/structure.md` '사건 자료 준비'). 새 자료가 진행 중인 작업에 영향을 주는지 판단한다.
+- **한글 파일**: 사용자에게 넘기는 서면·보고서는 사건별 한글 생성 도구로 한글 파일을 만든다. 범용 자동 변환기는 복원하지 않는다. 절차는 `rules/hwpx.md`.
+- **MCP 패키지 버전**: 플러그인의 `.mcp.json`에 korean-law-mcp·kordoc·@playwright/mcp의 버전이 고정되어 있다. 세션 시작 훅이 하루 한 번 새 버전을 확인해 알리면, 플러그인 폴더의 `.mcp.json`을 직접 고치지 않고 플러그인 업데이트(`/plugin marketplace update legal-office`)로 같은 판을 받는다.
 - 법률검토 요청 시 법률검토작성 스킬을 실행한다 (검토 내용을 대화로 별도 출력하지 않음).
 - CMD 명령어를 사용자에게 제공할 때는 반드시 한 줄로 작성한다 (줄바꿈 시 CMD가 별개 명령으로 실행).
 - 환경·연결 문제가 의심되면 `설치점검` 스킬을 실행한다.

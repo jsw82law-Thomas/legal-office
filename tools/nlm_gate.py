@@ -47,13 +47,13 @@ import os
 import re
 import sys
 
-sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8")
-sys.stdin = io.TextIOWrapper(sys.stdin.buffer, encoding="utf-8", errors="replace")
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from gate_common import setup_io, HWPX_GEN, load_hook_input, self_path, project_root  # noqa: E402
 
-_PLUGIN = os.environ.get("CLAUDE_PLUGIN_ROOT")
-SELF = (os.path.join(_PLUGIN, "tools", "nlm_gate.py") if _PLUGIN
-        else "${CLAUDE_PLUGIN_ROOT}/tools/nlm_gate.py").replace("\\", "/")
-ROOT = os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd()
+setup_io()
+
+SELF = self_path("nlm_gate.py")
+ROOT = project_root()
 
 AUDIT = "01_evidence_audit.md"
 LOG = "_nlm_query_log.jsonl"
@@ -196,25 +196,25 @@ GATED = re.compile(r"/workspace/(03_outline[^/]*|04[^/]*)$|/output/", re.IGNOREC
 def gate_msg(why, case_dir=None):
     if case_dir and sources(case_dir) is not None:
         return ("[자료 확인 게이트] 개요·서면을 쓰기 전에 사건 자료를 모두 확인해야 한다. " + why +
-                ". ① `py ${CLAUDE_PLUGIN_ROOT}/tools/preprocess.py <사건 폴더>`로 자료마다 텍스트를 만들고"
-                "(--status 로 상태 확인), ② 자료마다 텍스트를 읽어 workspace/" + AUDIT + " 표(| 소스 | 자료 유형 | "
-                "이 서면 용도 | 미사용 사유 | 핵심 내용 |)를 자료 수만큼 채운 뒤 진행한다(${CLAUDE_PLUGIN_ROOT}/rules/writing.md 전제 원칙). "
+                ". ① `py " + self_path("preprocess.py") + " <사건 폴더>`로 자료마다 텍스트를 만들고"
+                "(--status 로 상태 확인), ② 자료마다 텍스트를 읽어 workspace/" + AUDIT + " 표(| 파일명 | 자료 유형 | "
+                "이 서면 용도 | 미사용이면 사유 | 수치 요약 |, ${CLAUDE_PLUGIN_ROOT}/rules/writing.md 게이트 2)를 자료 수만큼 채운 뒤 진행한다. "
                 "상태 확인: `py " + SELF + " check --case <사건 폴더>`.")
     return ("[NLM 질의 게이트] NLM 연결 사건의 개요·서면을 쓰기 전에 노트북 질의를 먼저 해야 한다. " + why +
             ". ${CLAUDE_PLUGIN_ROOT}/rules/writing.md 전제 원칙에 따라 ① 소스마다 source_ids를 지정해 nlm_ask 로 내용을 확인하고"
-            "(반복 상세화), ② 그 결과로 workspace/" + AUDIT + " 표(| 소스 | 자료 유형 | 이 서면 용도 | 미사용 사유 | 핵심 내용 |)를 "
+            "(반복 상세화), ② 그 결과로 workspace/" + AUDIT + " 표(| 파일명 | 자료 유형 | 이 서면 용도 | 미사용이면 사유 | 수치 요약 |)를 "
             "소스 수만큼 채운 뒤 진행한다. 상태 확인: `py " + SELF + " check --case <사건 폴더>`.")
 
 
 # ---------------- 명령 ----------------
-def cmd_bash():
-    data = json.load(sys.stdin)
+def cmd_bash(data=None):
+    data = load_hook_input(data)
     cmd = (data.get("tool_input") or {}).get("command", "") or ""
     if BYPASS.search(cmd) and not AUTH_OK.search(cmd):
         # MCP 서버 자체를 고치는 작업(파일 편집)은 Write/Edit로 하므로 여기서는 실행만 본다
         deny(BYPASS_MSG)
         return
-    if "gen_hwpx.py" in cmd:
+    if HWPX_GEN.search(cmd):  # 한글·워드 파일 생성 명령(네 게이트 공통 목록, 2026-10-22)
         for m in re.finditer(r"([A-Za-z]:[/\\][^\"']*?/cases/[^/\"']+)", cmd.replace("\\", "/")):
             ok, why = verdict(m.group(1))
             if not ok:
@@ -222,8 +222,8 @@ def cmd_bash():
                 return
 
 
-def cmd_write():
-    data = json.load(sys.stdin)
+def cmd_write(data=None):
+    data = load_hook_input(data)
     ti = data.get("tool_input") or {}
     path = (ti.get("file_path") or "").replace("\\", "/")
     content = (ti.get("content") or "") + (ti.get("new_string") or "")
@@ -250,8 +250,8 @@ SOURCE_MSG = (
     "그 답의 숫자·문언을 검증할 때 원문을 연다(${CLAUDE_PLUGIN_ROOT}/rules/writing.md 원본 대조 원칙).")
 
 
-def cmd_source():
-    data = json.load(sys.stdin)
+def cmd_source(data=None):
+    data = load_hook_input(data)
     tool = (data.get("tool_name") or "").split("__")[-1]
     ti = data.get("tool_input") or {}
     nb_id, src = ti.get("notebook_id"), (ti.get("source_id") or "").strip()
@@ -264,8 +264,8 @@ def cmd_source():
         deny(SOURCE_MSG % (tool, src))
 
 
-def cmd_log():
-    data = json.load(sys.stdin)
+def cmd_log(data=None):
+    data = load_hook_input(data)
     tool = (data.get("tool_name") or "").split("__")[-1]
     ti = data.get("tool_input") or {}
     nb_id = ti.get("notebook_id")

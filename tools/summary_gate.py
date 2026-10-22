@@ -40,8 +40,10 @@ import os
 import re
 import sys
 
-sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8")
-sys.stdin = io.TextIOWrapper(sys.stdin.buffer, encoding="utf-8", errors="replace")
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from gate_common import setup_io, HWPX_GEN, load_hook_input, self_path  # noqa: E402
+
+setup_io()
 
 CHECK_FILE = "04c_summary_match.md"
 HEADER = "| 요지 항목 |"
@@ -49,9 +51,7 @@ NONE_MARK = "대조 항목 없음"
 HASH_MARK = "<!-- 검증 원고 해시:"
 SUMMARY_HEAD = re.compile(r"(?m)^#{1,2}\s*(?:\d+\.\s*)?[^\n]*(요지|개요|결론 요약)")
 
-_PLUGIN = os.environ.get("CLAUDE_PLUGIN_ROOT")
-SELF = (os.path.join(_PLUGIN, "tools", "summary_gate.py") if _PLUGIN
-        else "${CLAUDE_PLUGIN_ROOT}/tools/summary_gate.py").replace("\\", "/")
+SELF = self_path("summary_gate.py")
 
 # 범죄 성립 검토에서 쓰는 검토 항목. '죄'로 끝나는 말은 아래 정규식으로도 잡는다.
 KNOWN = [
@@ -308,8 +308,8 @@ def check_text(case_dir, text, what):
         deny(block_reason(what, "이 원고 내용(해시)으로 대조한 기록이 없다."))
 
 
-def cmd_write():
-    data = json.load(sys.stdin)
+def cmd_write(data=None):
+    data = load_hook_input(data)
     ti = data.get("tool_input") or {}
     path = ti.get("file_path", "") or ""
     norm = os.path.abspath(path).replace("\\", "/")
@@ -332,10 +332,10 @@ def cmd_write():
     check_text(case_dir, text, "output/ 원고(" + os.path.basename(path) + ")")
 
 
-def cmd_bash():
-    data = json.load(sys.stdin)
+def cmd_bash(data=None):
+    data = load_hook_input(data)
     cmd = (data.get("tool_input") or {}).get("command", "") or ""
-    if not re.search(r"gen_\w*hwpx\w*\.py", cmd):
+    if not HWPX_GEN.search(cmd):  # 한글·워드 파일 생성 명령(네 게이트 공통 목록, 2026-10-22)
         return
     toks = re.findall(r'"([^"]+)"|\'([^\']+)\'|(\S+)', cmd)
     args = [a or b or c for a, b, c in toks]

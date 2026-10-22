@@ -1,36 +1,24 @@
-# [POLICY] HWPX 변환 기능 폐지 (2026-04-20)
+# 한글(HWPX) 파일 만들기 규칙 (2026-10-22 개정)
 
-## 현행 정책
+2026-04-20에 범용 MD→HWPX 자동 변환기(`md_to_section0.py`·`_system/templates/`·style_map·MD 마커 체계)를 폐지했고, 그 결정은 그대로다. 다만 2026-10-16부터 사용자에게 넘기는 보고서·서면은 md가 아니라 **한글 파일**이다(메모리 `feedback_workflow_ops` 11 "왜 md 문서죠?"). 그래서 한글 파일은 **사건별 한글 생성 도구**로 만든다. 이 파일은 그 현행 방식을 적는다.
 
-**HWPX 변환 기능은 시스템 전반에서 폐지되었다.** 모든 서면 작성 스킬은 MD 파일 생성으로 작업을 종결한다. HWPX 형식이 필요한 경우 사용자가 한글 프로그램에서 수동으로 변환한다.
+## 현행 방식
 
-## 폐지 사유 (2026-04-20)
+1. **원고는 md로 쓴다.** 서면 스킬의 최종 원고는 게이트 11을 거쳐 `output/`에 저장한다. 한글 파일을 만들 때 쓴 원고 사본은 `workspace/_원고/`에 둔다(버전 없이 하나만. 논리 점검 훅이 이 폴더를 본다).
+2. **한글 파일은 사건별 도구로 만든다.** 도구는 사건 `workspace/_tools/`에 두고(예: 직무유기 법리 검토의 `hwp_from_html.py`·`md_to_lbox_html.py`), 이름은 훅이 아는 것으로 짓는다: `gen_*hwpx*.py`, `hwp_from_html`, `md_to_lbox_html`, `insert_captures`, `repack`, `patch_hwpx_text`, `build_docx`, `md_to_hwpx`(목록은 `${CLAUDE_PLUGIN_ROOT}/tools/gate_common.py`). 변환 방식·수치·글꼴은 그 사건 `strategy.md`에 적는다. 한글 COM은 `<style>`·h1~h3·`<td>` 서식을 무시하므로 인라인 서식을 쓴다.
+3. **조판 확인은 한글 프로그램으로 한다.** 한글 COM(`HWPFrame.HwpObject`)으로 PDF를 **scratchpad**에 만들어 쪽 그림으로 보고 바로 지운다. 사건 폴더에 PDF를 남기지 않고 사용자에게 보내지 않는다(메모리 `feedback_workspace_layout`). kordoc 미리보기는 떠 있는 표를 겹쳐 그리므로 겹침 판단에 쓰지 않는다(`project_hwp_com_render`). 영문 경로(scratchpad)에서 변환하고 결과만 사건 폴더로 복사한다.
+4. **파일 위치·이름**: `workspace/` 맨 위에는 사용자에게 넘기는 한글 파일만 두고 이름 끝에 `_v1.1`, `_v1.2`처럼 버전을 붙인다. 지난 판은 `workspace/_이전작업/`, 작업 자료는 `workspace/_작업자료/`.
+5. **훅이 막는다.** 위 도구 이름이 든 명령을 돌리기 전에 문체 재측정(`style_gate`, 법률문서 유형)·요지 대조(`summary_gate`, 요지 절이 있는 원고)·논리 점검(`logic_gate`, `logic_gate: on` 사건)·자료 확인(`nlm_gate`) 기록이 있어야 한다. 네 게이트가 같은 명령 목록을 본다(2026-10-22 통일).
+6. **사용자가 고친 한글 파일은 md에서 다시 만들지 않는다.** 그 파일 위에 글자만 바꾼다(`feedback_workflow_ops` 16).
+7. **사용자가 보낸 HWP·HWPX**는 메모(`fieldBegin type="MEMO"`)를 먼저 뽑아 검토 질문으로 읽는다(`reference_user_hwp_memos`).
 
-이전 시스템의 HWPX 자동 변환 기능은 실무 품질이 낮아 사용자가 거의 활용하지 않았고, 관련 코드·양식 데이터가 유지 부담이 되었다. 양식저장 스킬의 HWPX 분석 기능도 함께 폐지되어, 해당 스킬은 **샘플 서면 스타일 분석 전용**으로 재정의되었다.
+## 읽기·편집 도구
 
-## 영향받은 부분
+- 읽기·서식 베끼기·문구 수정·검수: kordoc MCP(`parse_document`·`patch_document`·`fill_form`·`lint_document`·`render_document`).
+- HWP→HWPX 변환, PDF 저장: 한글 COM(`project_hwp_com_render`).
+- 양식저장 스킬은 샘플의 글자만 뽑아 스타일을 분석한다(서식 추출 없음).
+- 외부 범용 스킬 `hwpxskill-main`은 2026-10-22에 지웠다(리눅스 경로, 내장 hwpx 스킬과 이름 충돌).
 
-- **4개 서면 작성 스킬** (준비서면작성·형사변론작성·법률검토작성·증인신문작성): HWPX 변환 Step 제거. MD 생성 후 즉시 종결.
-- **양식저장 스킬**: HWPX 분석 기능 제거. 스타일 분석(`_style_analysis.md` 생성)만 수행.
-- **`_system/templates/` 폴더**: 기존 저장 자료 전부 삭제 (보존 가치 없음).
-- **`${CLAUDE_PLUGIN_ROOT}/rules/hwpx.md`** (이 파일): 폐지 공지로 대체.
+## 복원하지 않는 것
 
-## 보존되는 기능 (HWPX 관련)
-
-- **hwpxskill-main 스킬**: 범용 HWPX 읽기·편집 스킬. 다른 용도(HWPX 파일 조회·분석)로 활용 가능.
-- **`${CLAUDE_PLUGIN_ROOT}/tools/preprocess.py`**: 사건 자료 목록(`sources.json`)과 쪽별 텍스트(스캔은 OCR)를 만드는 도구(2026-10-22 개편, `${CLAUDE_PLUGIN_ROOT}/rules/structure.md` '사건 자료 준비'). 보존.
-
-## 사용자 실무 시나리오
-
-서면을 한글(HWPX) 형식으로 제출해야 하는 경우:
-1. 서면 작성 스킬로 `output/[서면명]_[날짜].md` 생성
-2. 사용자가 MD 파일을 직접 복사하여 한글에서 새 문서로 붙여넣기
-3. 한글에서 서식·번호 체계 수동 조정
-4. `.hwpx` 또는 `.hwp`로 저장
-
-또는 마크다운 → HWPX 변환 도구(별도 유틸리티)를 사용자 재량으로 활용.
-
-## 참조
-
-- `_config/memory/project_gate_architecture_2026-04-20.md` — 전체 아키텍처 전환 기록
-- `${CLAUDE_PLUGIN_ROOT}/skills/양식저장/SKILL.md` — 스타일 분석 스킬의 새 정의
+서면 작성 스킬에 범용 HWPX 자동 변환 단계를 되살리지 않는다(2026-04-20 결정, `${CLAUDE_PLUGIN_ROOT}/rules/skills.md`). MD 마커(`[case-info]`·`[intro]`·`[date]` 등)는 쓰지 않는다(2026-10-22 규칙 #16 삭제).

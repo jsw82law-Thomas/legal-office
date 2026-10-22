@@ -17,8 +17,9 @@ sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8")
 STYLE = "fluent-korean"
 # 플러그인으로 설치되면 CLAUDE_PLUGIN_ROOT 아래 output-styles/ 에, 저장소에서는 _config/output-styles/ 에 있다
 _PLUGIN = os.environ.get("CLAUDE_PLUGIN_ROOT")
+_ROOT = os.environ.get("CLAUDE_PROJECT_DIR") or os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 STYLE_FILE = (os.path.join(_PLUGIN, "output-styles", "fluent-korean.md") if _PLUGIN
-              else r"_config\output-styles\fluent-korean.md")
+              else os.path.join(_ROOT, "_config", "output-styles", "fluent-korean.md"))
 
 
 def current_output_style():
@@ -57,6 +58,16 @@ def main():
         f"~/.claude/settings.json 의 outputStyle 을 '{STYLE}'로 바꾸고, 이 세션에서는 {STYLE_FILE} 을 "
         "Read하여 그 지침을 그대로 따른다. 적용하지 않겠다고 하면 그대로 진행한다."
     )
+    # MCP 패키지 새 버전 확인(하루 1회, 5초 예산, 오프라인이면 건너뜀. 2026-10-22)
+    try:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        from check_mcp_versions import daily_report
+        ver = daily_report(timeout=4.0)
+        if ver:
+            context += "\n" + ver
+    except Exception as e:
+        sys.stderr.write("mcp version check skipped: %r\n" % e)
+
     print(json.dumps({
         "hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": context}
     }, ensure_ascii=False))

@@ -31,13 +31,14 @@
 """
 import argparse, datetime, hashlib, io, json, os, re, sys
 
-sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8")
-sys.stdin = io.TextIOWrapper(sys.stdin.buffer, encoding="utf-8", errors="replace")
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from gate_common import setup_io, HWPX_GEN, load_hook_input, self_path, case_dirs_in_command  # noqa: E402
+
+setup_io()
 CHECK = "04d_logic_check.md"
 MARK = "<!-- logic_gate: on -->"
 HASH = "<!-- 논리 점검 원고 해시:"
-_PLUGIN = os.environ.get("CLAUDE_PLUGIN_ROOT")
-SELF = (os.path.join(_PLUGIN, "tools", "logic_gate.py") if _PLUGIN else "${CLAUDE_PLUGIN_ROOT}/tools/logic_gate.py").replace("\\", "/")
+SELF = self_path("logic_gate.py")
 
 A_PAT = re.compile(r"반론이 (강|설득력)|항변이 (강|설득력)|부실한 수행에 그|형식적(으로)? 수행|소홀한 수행|다툼의 여지가 큼|다툼이 큼|성립(이|하기) 어려|판단을 보류|성립 여부를 보류")
 B_DEF = re.compile(r"다툴 수 (있|도)|항변(이|은|도)? (있|예상)|반론(이|은|도)? (있|예상)|주장할 수 있")
@@ -191,8 +192,8 @@ def deny(reason):
     sys.exit(0)
 
 
-def cmd_write():
-    d = json.load(sys.stdin); ti = d.get("tool_input") or {}
+def cmd_write(d=None):
+    d = load_hook_input(d); ti = d.get("tool_input") or {}
     path = ti.get("file_path", "") or ""
     n = os.path.abspath(path).replace("\\", "/")
     if not re.search(r"/cases/[^/]+/output/", n, re.IGNORECASE): return
@@ -207,21 +208,14 @@ def cmd_write():
     if not recorded(cd, text): deny("output 문서(%s)의 이 내용으로 논리 점검을 기록한 적이 없다." % os.path.basename(path))
 
 
-GEN = re.compile(r"hwp_from_html|md_to_lbox_html|gen_\w*hwpx|insert_captures|repack|patch_hwpx_text|build_docx|md_to_hwpx")
+GEN = HWPX_GEN  # 한글·워드 파일 생성 명령(네 게이트 공통 목록, gate_common. 2026-10-22)
 
 
-def cmd_bash():
-    d = json.load(sys.stdin)
+def cmd_bash(d=None):
+    d = load_hook_input(d)
     cmd = (d.get("tool_input") or {}).get("command", "") or ""
     if not GEN.search(cmd): return
-    cands = set()
-    for blob in (cmd, d.get("cwd", "") or ""):
-        for m in re.finditer(r"([A-Za-z]:)?[/\\][^\"'\n]*?[/\\]cases[/\\][^/\\\"'\n]+", blob.replace("\\", "/")):
-            c = m.group(0)
-            if c.startswith("/e/"): c = "E:/" + c[3:]
-            if c.startswith("/c/"): c = "C:/" + c[3:]
-            cands.add(c.rstrip("/"))
-    for cd in cands:
+    for cd in case_dirs_in_command(cmd, d.get("cwd", "") or ""):
         if not enabled(cd): continue
         wd = os.path.join(cd, "workspace", "_원고")
         if not os.path.isdir(wd): continue

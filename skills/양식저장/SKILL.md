@@ -9,12 +9,7 @@ description: "사건 templates 폴더의 샘플 서면을 분석하여 스타일
 
 ## 이 스킬의 자리매김
 
-**2026-04-20 아키텍처 전환에 따른 전면 재정의**:
-
-- **이전 기능 (폐지)**: HWPX 양식 분석 → `_system/templates/[양식유형]/`에 `style_map.json`·`secpr.xml`·`header.xml` 저장 (MD→HWPX 변환용)
-- **신 기능**: 사건 templates 폴더의 샘플 서면 **스타일 분석** → `cases/[사건명]/templates/_style_analysis.md`에 저장 (서면 작성 스타일 mimicry용)
-
-HWPX 변환 기능은 시스템 전반에서 폐지되었다. 서면 작성 스킬은 MD까지만 생성하고, HWPX 변환이 필요한 경우 사용자가 수동으로 처리한다.
+사건 templates 폴더의 샘플 서면을 **스타일 분석**해 `cases/[사건명]/templates/_style_analysis.md`에 저장한다(서면 작성 스타일 mimicry용). 샘플의 서식(style_map 등)을 뽑아 자동 변환에 쓰던 기능은 2026-04-20에 폐지되었고, 한글 파일 생성은 `${CLAUDE_PLUGIN_ROOT}/rules/hwpx.md`를 따른다.
 
 ## 트리거
 
@@ -54,11 +49,11 @@ cases/[사건명]/templates/
 
 ### Step 1: 샘플 파일 텍스트 추출
 
-```bash
-PYTHONIOENCODING=utf-8 py _system\tools\preprocess.py "[파일경로]"
-```
+샘플은 사건 자료가 아니므로 `sources.json`에 등록하지 않는다(등록하면 자료 수가 늘어 게이트 2 점검표를 그만큼 더 채워야 한다. 2026-10-22). 글자만 뽑는다.
 
-preprocess.py가 HWPX·PDF·DOCX를 모두 처리. 결과 `.txt` 파일 생성.
+- HWPX·HWP·PDF·DOCX: kordoc `parse_document`(파일 경로, `keep_layout_tables: true`)로 마크다운 텍스트를 받는다. 결과가 길면 `cases/[사건명]/templates/_extract_[파일명].md`에 저장해 두고 읽는다.
+- PDF만 있는데 kordoc이 안 되면 pymupdf(`import pymupdf; [p.get_text() for p in pymupdf.open(path)]`)로 쪽별 텍스트를 뽑는다. 스캔 PDF면 `${CLAUDE_PLUGIN_ROOT}/tools/ocr/README.md`의 순서로 OCR한다.
+- 겉모습 분석(Step 3의 12번)은 PDF를 pymupdf로 span 단위로 읽는다.
 
 ### Step 2: 분석 기준 숙지
 

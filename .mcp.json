@@ -11,14 +11,14 @@
     "kordoc": {
       "type": "stdio",
       "command": "${NPX_PATH:-npx}",
-      "args": ["-y", "kordoc", "mcp"]
+      "args": ["-y", "kordoc@4.24.1", "mcp"]
     },
     "playwright": {
       "type": "stdio",
       "command": "${NPX_PATH:-npx}",
       "args": [
         "-y",
-        "@playwright/mcp@latest",
+        "@playwright/mcp@0.0.83",
         "--cdp-endpoint",
         "http://127.0.0.1:9222"
       ],

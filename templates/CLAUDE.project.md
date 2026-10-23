@@ -29,7 +29,7 @@
 - 사건 데이터는 이 작업 폴더의 `cases\` 아래에만 둔다. 플러그인 폴더는 수정하지 않는다.
 
 ## 아키텍처
-- **자료 검토 (2026-10-22 개편)**: 사건 자료는 이 PC의 파일을 직접 읽는다. 사건 폴더 `sources.json`(자료 목록, 큰 원본은 경로만)에 등록하고 플러그인 루트의 `tools/preprocess.py`로 쪽별 텍스트(스캔은 Windows 내장 OCR)와 표·사진 쪽 확인용 PDF를 만든다. 조회는 위치 특정 → 낱말 검색 → 해당 쪽 텍스트 → 숫자·이름·인용·쪽 번호는 원본 쪽 그림 대조(`preprocess.py --page`). NotebookLM은 사용자가 지시할 때만 보조
+- **자료 검토 (2026-10-22 개편)**: 사건 자료는 이 PC의 파일을 직접 읽는다. 사건 폴더 `sources.json`(자료 목록, 큰 원본은 경로만)에 등록하고 플러그인 루트의 `tools/preprocess.py`로 쪽별 텍스트와 표·사진 쪽 확인용 PDF를 만든다. 스캔 쪽 텍스트는 RTX 4080 PC에서 `evidence-ocr` 스킬(PaddleOCR-VL)로 OCR해 원본 옆에 생긴 `<원본 이름.확장자>_final.md`에서 가져온다. OCR은 그 스킬로만 하고, 이 플러그인에는 OCR 도구가 없다. 조회는 위치 특정 → 낱말 검색 → 해당 쪽 텍스트 → 숫자·이름·인용·쪽 번호는 원본 쪽 그림 대조(`preprocess.py --page`). NotebookLM은 사용자가 지시할 때만 보조
 - **전략 참조**: 사건당 `strategy.md` 1개 파일. 쟁점별 유불리·승부처·무기·공백 등 전략적 판단만 기록
 - **공방 기록**: 사건당 `record.md` — 서면 연표·주장-반박 스레드·미반박 과제 (`사건정리` 스킬이 관리)
 - **서면 작성**: 메인 단일 컨텍스트 + 게이트 0~11. 자료 확인 원칙(상세화) 적용
@@ -75,5 +75,5 @@
 
 ## Python 실행 환경
 - 실행: `py` 런처 (Python 3.11 이상)
-- 필수 패키지: lxml, pymupdf, Pillow, numpy (NotebookLM을 보조로 쓰려면 notebooklm-py 0.8.0 이상). 스캔 OCR은 Windows 한국어 OCR(`Windows.Media.Ocr`, 언어 ko)
-- 자료 목록·텍스트 도구: 플러그인 루트의 `tools/preprocess.py` (자료 등록, 쪽별 텍스트·OCR, 표·사진 확인용 PDF, `--page`로 원본 쪽 그림). OCR 스크립트는 `tools/ocr/`
+- 필수 패키지: lxml, pymupdf, Pillow, numpy (NotebookLM을 보조로 쓰려면 notebooklm-py 0.8.0 이상).
+- 자료 목록·텍스트 도구: 플러그인 루트의 `tools/preprocess.py` (자료 등록, 쪽별 텍스트, 표·사진 확인용 PDF, `--page`로 원본 쪽 그림). 스캔 쪽은 evidence-ocr 결과(`_final.md`)를 가져온다

@@ -4,10 +4,12 @@ r"""
 사건 자료는 이 PC의 파일을 직접 읽는다. 이 도구는
   ① 사건 폴더의 sources.json(자료 목록)에 자료를 등록하고 — input\ 아래 파일은 그대로, 수사기록처럼 큰
      바깥 원본은 복사하지 않고 경로만 적는다
-  ② 자료마다 쪽별 텍스트를 _text\<자료 ID>\ 에 만든다 — 텍스트 PDF는 글자 층을 뽑고, 스캔 PDF·글자 없는
-     쪽은 Windows 내장 한국어 OCR(${CLAUDE_PLUGIN_ROOT}/tools/ocr)로 읽는다. 스캔 PDF는 표·사진 쪽 확인용 PDF도 만든다
+  ② 자료마다 쪽별 텍스트를 _text\<자료 ID>\ 에 만든다 — 텍스트 PDF는 글자 층을 뽑고, 스캔 PDF·이미지·글자 없는
+     쪽은 evidence-ocr 결과(원본 옆의 <원본 이름.확장자>_final.md)에서 가져온다. OCR은 RTX 4080 PC에서
+     evidence-ocr 스킬(PaddleOCR-VL)로만 한다(2026-10-23). 결과가 없으면 'OCR 대기'로 남긴다.
+     스캔 쪽 중 표·그림이 있거나 읽지 못한 쪽은 원본 그대로 모은 확인용 PDF를 만든다
   ③ 원본 대조용으로 원본의 특정 쪽을 그림으로 꺼낸다(원본 대조 1.5층)
-경위·OCR 시험 결과: ${CLAUDE_PLUGIN_ROOT}/tools/ocr/README.md, ${CLAUDE_PLUGIN_ROOT}/rules/structure.md '사건 자료 준비'.
+경위: ${CLAUDE_PLUGIN_ROOT}/rules/structure.md '사건 자료 준비'.
 
 사용
   py preprocess.py <사건 폴더>                          input\ 파일을 등록하고 텍스트가 없는 자료를 모두 처리
@@ -23,15 +25,16 @@ r"""
 
 만들어지는 것 (사건 폴더 기준)
   sources.json                  자료 목록(ID·제목·원본 경로·묶음·종류·쪽수·기록 시작쪽·텍스트 상태)
-  _text\<ID>\pNNNN.txt          PDF n쪽의 텍스트(스캔은 OCR, 같은 높이의 줄을 합쳐 문·답·표의 행을 한 줄로)
+  _text\<ID>\pNNNN.txt          PDF n쪽의 텍스트(스캔 쪽은 evidence-ocr 결과, 표는 행마다 '칸 | 칸' 한 줄로)
   _text\<ID>\all.txt            쪽 머리 '=== <제목> PDF n쪽 (기록 약 m쪽) ===' 를 붙여 이은 전문(검색용)
-  _text\<ID>\tables.json        스캔 PDF의 표·사진 쪽 판정
+  _text\<ID>\tables.json        스캔 쪽의 표·사진·읽기 실패 판정
   _text\<ID>\표사진_확인용.pdf  표·사진 쪽만 원본 그대로 모은 것(사용자 확인용)
   _text\_page\                  --page 로 꺼낸 원본 쪽 그림
 """
 
 import argparse
 import datetime
+import html
 import io
 import json
 import os
@@ -53,8 +56,6 @@ except ImportError:
 TOOLS = Path(__file__).resolve().parent
 OCR_DIR = TOOLS / "ocr"
 PY = sys.executable
-BATCH = 40          # 스캔 PDF를 이만큼씩 그림 → OCR → 지움(디스크 절약)
-DPI = 300
 SCAN_CHARS = 30     # 글자 층이 이보다 적은 쪽은 OCR로 읽는다
 RANGE = re.compile(r"\(\s*(\d+)\s*[~\-]\s*(\d+)\s*(?:쪽)?\s*(?:[,，][^)]*)?\)")
 KIND_BY_EXT = {".pdf": "PDF", ".docx": "DOCX", ".hwp": "HWP", ".hwpx": "HWPX",
@@ -159,98 +160,84 @@ def src_path(case: Path, s: dict) -> Path:
 # 텍스트 만들기
 # ──────────────────────────────────────────
 
-def quality(text: str) -> tuple[bool, float]:
-    """(읽기 실패 여부, 점수). 눕혀 스캔한 쪽을 OCR하면 한자 조각·한두 글자 조각만 나온다(2026-10-22 2권 시험:
-    547쪽 전부가 90도 누워 있어 거의 모든 쪽이 '卜1 牟 수결' 같은 조각이 됨). 두 글자 이상 한글 낱말의 비율이
-    (숫자 포함) 낮거나 한자 조각이 많으면 실패로 본다. 글자가 50자 미만이면 판단하지 않는다(빈 쪽·사진)."""
-    chars = [c for c in text if not c.isspace()]
-    if len(chars) < 50:
-        return False, 0.0
-    hanja = sum("一" <= c <= "鿿" for c in chars) / len(chars)
-    # 숫자도 정상 글자로 센다(통계표·목록 쪽이 실패로 잡히지 않게). 1~4권 OCR 결과로 맞춘 기준
-    good = len("".join(re.findall(r"[가-힣]{2,}|\d+(?:[.,:]\d+)*%?", text))) / len(chars)
-    return (hanja > 0.05 or good < 0.4), good - 2 * hanja
+class OcrNeeded(Exception):
+    """스캔 쪽이 있는데 evidence-ocr 결과(<원본 이름.확장자>_final.md)가 아직 없다."""
 
 
-def _ocr_dir(png: Path, raw: Path, rows: Path) -> None:
-    for d in (raw, rows):
-        shutil.rmtree(d, ignore_errors=True)
-        d.mkdir(parents=True)
-    subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
-                    str(OCR_DIR / "ocr.ps1"), str(png), str(raw)], check=True, stdout=subprocess.DEVNULL)
-    subprocess.run([PY, str(OCR_DIR / "rows.py"), str(raw), str(rows)], check=True)
+def final_md(src: Path) -> Path:
+    """evidence-ocr(PaddleOCR-VL, RTX 4080 PC의 F:/evidence_prep)이 원본 옆에 만드는 결과 파일."""
+    return src.with_name(src.name + "_final.md")
 
 
-def ocr_pages(pdf: Path, pages: list[int], out: Path, detect: bool) -> dict:
-    """PDF의 지정 쪽을 BATCH 쪽씩 그림 → OCR → 줄 맞춤 → (표 판정) → 그림 삭제.
+def is_ocr_output(f: Path) -> bool:
+    """evidence-ocr이 만든 파일인가(<원본>_final.md, <원본>_output 폴더 안의 쪽별 md·그림). 자료로 등록하지 않는다."""
+    if any(part.endswith("_output") for part in f.parent.parts):
+        return True
+    return f.name.endswith("_final.md") and f.with_name(f.name[:-len("_final.md")]).exists()
 
-    읽기에 실패한 쪽(quality)과 글자가 거의 없는 가로 쪽은 그림을 90도·270도로 돌려 다시 읽고 가장 잘 읽힌
-    방향을 쓴다. 그래도 실패하면 '읽기 실패'로 분류해 확인용 PDF에 넣는다."""
-    from PIL import Image
-    work = out / "_work"
-    results, rotated, unreadable = [], {}, []
-    prefer = 90  # 먼저 시도할 회전 각도. 맞은 방향으로 바뀐다
-    for i in range(0, len(pages), BATCH):
-        batch = pages[i:i + BATCH]
-        png, raw, rows = work / "png", work / "raw", work / "rows"
-        shutil.rmtree(png, ignore_errors=True)
-        png.mkdir(parents=True)
-        subprocess.run([PY, str(OCR_DIR / "render.py"), str(pdf), str(png), str(DPI),
-                        ",".join(map(str, batch))], check=True, stdout=subprocess.DEVNULL)
-        _ocr_dir(png, raw, rows)
-        retry = []
-        for p in batch:
-            name = "p%04d" % p
-            bad, _ = quality((rows / (name + ".txt")).read_text(encoding="utf-8"))
-            with Image.open(png / (name + ".png")) as im:
-                landscape = im.width > im.height
-            short = len("".join((rows / (name + ".txt")).read_text(encoding="utf-8").split())) < 50
-            if bad or (landscape and short):
-                retry.append(name)
-        if retry:  # 돌려서 다시 읽는다(PIL rotate 는 반시계 방향)
-            # 앞에서 맞았던 방향을 먼저 읽고, 거기서 실패한 쪽만 다른 방향으로 읽는다(한 권은 대개 한 방향으로 눕혀 있다)
-            order = (prefer, 360 - prefer)
-            best = {n: (0,) + tuple(reversed(quality((rows / (n + ".txt")).read_text(encoding="utf-8"))))
-                    for n in retry}  # 이름 → (각도, 점수, 실패 여부)
-            todo = list(retry)
-            for ang in order:
-                if not todo:
-                    break
-                rp = work / ("png%d" % ang)
-                shutil.rmtree(rp, ignore_errors=True)
-                rp.mkdir(parents=True)
-                for name in todo:
-                    with Image.open(png / (name + ".png")) as im:
-                        im.rotate(ang, expand=True).save(rp / (name + ".png"))
-                _ocr_dir(rp, work / ("raw%d" % ang), work / ("rows%d" % ang))
-                for name in todo:
-                    b, sc = quality((work / ("rows%d" % ang) / (name + ".txt")).read_text(encoding="utf-8"))
-                    if sc > best[name][1]:
-                        best[name] = (ang, sc, b)
-                todo = [n for n in todo if best[n][2] or best[n][0] == 0]
-            for name in retry:
-                ang, _, best_bad = best[name]
-                if ang:  # 돌린 쪽의 결과·그림으로 바꿔 끼운다(표 판정도 바로 선 그림으로)
-                    prefer = ang
-                    for kind, ext in (("rows", ".txt"), ("raw", ".txt"), ("png", ".png")):
-                        shutil.copyfile(work / ("%s%d" % (kind, ang)) / (name + ext), work / kind / (name + ext))
-                    rotated[int(name[1:])] = ang
-                if best_bad:
-                    unreadable.append(int(name[1:]))
-        for f in rows.glob("p*.txt"):
-            shutil.copyfile(f, out / f.name)
-        if detect:
-            tj = work / "tables.json"
-            subprocess.run([PY, str(OCR_DIR / "detect_tables.py"), str(png), str(raw), str(tj)],
-                           check=True, stdout=subprocess.DEVNULL)
-            for r in json.loads(tj.read_text(encoding="utf-8")):
-                if r["pdf_page"] in unreadable:  # 잡음 글자로 표를 잘못 판정하지 않게 덮어쓴다
-                    r.update({"class": "읽기 실패", "tag": ""})
-                results.append(r)
-        print("    OCR %d/%d쪽%s" % (min(i + BATCH, len(pages)), len(pages),
-                                  " (돌려 읽음 누적 %d쪽)" % len(rotated) if rotated else ""), flush=True)
-    shutil.rmtree(work, ignore_errors=True)
-    return {"tables": results, "rotated": rotated, "unreadable": sorted(unreadable)}
+
+FINAL_HEAD = re.compile(r"^## (\d+) 페이지[ \t]*$", re.MULTILINE)
+FINAL_SEP = "\n\n---\n\n"
+IMG_MARK = "[이미지 생략]"
+
+
+def read_final(path: Path) -> dict[int, str]:
+    """_final.md를 '## N 페이지' 머리글로 나눠 {PDF 쪽 번호(1부터): 본문}을 돌려준다."""
+    text = path.read_text(encoding="utf-8", errors="replace").replace("\r\n", "\n")
+    heads = list(FINAL_HEAD.finditer(text))
+    pages = {}
+    for i, m in enumerate(heads):
+        body = text[m.end():heads[i + 1].start() if i + 1 < len(heads) else len(text)]
+        if body.endswith(FINAL_SEP):
+            body = body[:-len(FINAL_SEP)]
+        pages[int(m.group(1))] = body.strip()
+    return pages
+
+
+def md_to_text(md: str) -> str:
+    """OCR 결과 마크다운을 검색·인용용 텍스트로 바꾼다. HTML 표는 행마다 '칸 | 칸 | 칸' 한 줄로 푼다."""
+    def table(m):
+        rows = []
+        for tr in re.findall(r"<tr[^>]*>(.*?)</tr>", m.group(0), re.S | re.I):
+            cells = re.findall(r"<t[dh][^>]*>(.*?)</t[dh]>", tr, re.S | re.I)
+            rows.append(" | ".join(html.unescape(re.sub(r"<[^>]+>", "", c)).strip() for c in cells))
+        return "\n".join(rows)
+    md = re.sub(r"<table.*?</table>", table, md, flags=re.S | re.I)
+    md = html.unescape(re.sub(r"<[^>]+>", "", md))
+    return re.sub(r"\n{3,}", "\n\n", md).strip()
+
+
+def classify(md: str) -> str:
+    """확인용 PDF에 넣을 쪽인가. 읽기 실패(글자도 그림도 없음) > 표 > 사진(그림이 있는 쪽) > ''."""
+    chars = len(re.sub(r"\s", "", md.replace(IMG_MARK, "")))
+    if chars < 10 and IMG_MARK not in md:
+        return "읽기 실패"
+    if re.search(r"<table", md, re.I):
+        return "표"
+    if IMG_MARK in md:
+        return "사진"
+    return ""
+
+
+def ocr_pages(src: Path, pages: list[int], out: Path) -> dict:
+    """스캔 쪽의 텍스트를 evidence-ocr 결과에서 가져와 pNNNN.txt로 쓴다. OCR은 하지 않는다."""
+    fm = final_md(src)
+    if not fm.exists():
+        raise OcrNeeded("OCR 결과가 없다: %s — RTX 4080 PC에서 evidence-ocr로 원본을 OCR한 뒤 다시 실행" % fm.name)
+    found = read_final(fm)
+    results, unreadable = [], []
+    for p in pages:
+        md = found.get(p)
+        if md is None:  # 결과에 그 쪽이 없다(병합 누락 등)
+            unreadable.append(p)
+            results.append({"pdf_page": p, "class": "읽기 실패", "tag": ""})
+            continue
+        (out / ("p%04d.txt" % p)).write_text(md_to_text(md), encoding="utf-8")
+        k = classify(md)
+        if k == "읽기 실패":
+            unreadable.append(p)
+        results.append({"pdf_page": p, "class": k, "tag": ""})
+    return {"tables": results, "unreadable": unreadable, "ocr_file": fm.resolve().as_posix()}
 
 
 def write_all(out: Path, s: dict) -> None:
@@ -277,14 +264,12 @@ def process_pdf(case: Path, s: dict) -> None:
     s["ocr_pages"] = len(scan)
     s["type"] = "스캔PDF" if len(scan) > 0.5 * (s["pages"] or 1) else "텍스트PDF"
     if scan:
-        print("  글자 층이 없는 %d쪽을 OCR한다" % len(scan), flush=True)
-        res = ocr_pages(pdf, scan, out, detect=True)
+        print("  글자 층이 없는 %d쪽은 evidence-ocr 결과에서 가져온다" % len(scan), flush=True)
+        res = ocr_pages(pdf, scan, out)
         tables = res["tables"]
         (out / "tables.json").write_text(json.dumps(tables, ensure_ascii=False, indent=1), encoding="utf-8")
-        s["rotated_pages"] = len(res["rotated"])
+        s["ocr_file"] = res["ocr_file"]
         s["unreadable_pages"] = res["unreadable"]
-        if res["rotated"]:
-            (out / "rotated.json").write_text(json.dumps(res["rotated"]), encoding="utf-8")
         if any(t["class"] in ("표", "사진", "읽기 실패") for t in tables):
             review = out / "표사진_확인용.pdf"
             subprocess.run([PY, str(OCR_DIR / "build_review_pdf.py"), str(pdf), str(out / "tables.json"),
@@ -299,15 +284,8 @@ def process_pdf(case: Path, s: dict) -> None:
 def process_image(case: Path, s: dict) -> None:
     img, out = src_path(case, s), case / s["text"]
     out.mkdir(parents=True, exist_ok=True)
-    work = out / "_img"
-    shutil.rmtree(work, ignore_errors=True)
-    work.mkdir(parents=True)
-    pdf = work / "img.pdf"
-    with pymupdf.open(str(img)) as d:  # 어떤 형식이든 한 쪽짜리 PDF로 맞춰 같은 OCR 경로를 쓴다
-        pdf.write_bytes(d.convert_to_pdf())
-    res = ocr_pages(pdf, [1], out, detect=False)
-    s["rotated_pages"], s["unreadable_pages"] = len(res["rotated"]), res["unreadable"]
-    shutil.rmtree(work, ignore_errors=True)
+    res = ocr_pages(img, [1], out)
+    s["ocr_file"], s["unreadable_pages"] = res["ocr_file"], res["unreadable"]
     write_all(out, s)
 
 
@@ -363,10 +341,12 @@ def process(case: Path, data: dict, only: set[str] | None) -> None:
             s["status"] = "완료"
             s.pop("error", None)
             s["done"] = datetime.datetime.now().isoformat(timespec="seconds")
-            print("  완료%s%s" % (" — 돌려 읽음 %d쪽, 읽기 실패 %d쪽" % (s.get("rotated_pages", 0), len(
-                s.get("unreadable_pages", []))) if s.get("rotated_pages") or s.get("unreadable_pages") else "",
+            print("  완료%s%s" % (" — 읽기 실패 %d쪽" % len(s["unreadable_pages"]) if s.get("unreadable_pages") else "",
                 " — 표 %d쪽·사진 %d쪽, 확인용 PDF: %s" % (s.get("table_pages", 0), s.get("photo_pages", 0),
                                                     s["review_pdf"]) if s.get("review_pdf") else ""))
+        except OcrNeeded as e:
+            s["status"], s["error"] = "OCR 대기", str(e)
+            print("  OCR 대기: " + s["error"])
         except Exception as e:
             s["status"], s["error"] = "실패", ("%s: %s" % (type(e).__name__, e))[:300]
             print("  실패: " + s["error"])
@@ -376,8 +356,6 @@ def process(case: Path, data: dict, only: set[str] | None) -> None:
 def show_status(data: dict) -> None:
     for s in data["sources"]:
         extra = ""
-        if s.get("rotated_pages"):
-            extra += "  돌려 읽음 %d쪽" % s["rotated_pages"]
         if s.get("unreadable_pages"):
             u = s["unreadable_pages"]
             extra += "  읽기 실패 %d쪽(%s%s)" % (len(u), ",".join(map(str, u[:8])), "…" if len(u) > 8 else "")
@@ -498,7 +476,7 @@ def main():
         added = []
         if inp.is_dir():
             for f in sorted(inp.rglob("*"), key=natural_key):
-                if f.is_file() and not f.name.startswith("_"):
+                if f.is_file() and not f.name.startswith("_") and not is_ocr_output(f):
                     rel = f.relative_to(inp)  # input\증거\a.pdf → 묶음 '증거'
                     added += register(case, data, [f], rel.parts[0] if len(rel.parts) > 1 else "기타", None)
     save(case, data)

@@ -37,11 +37,12 @@ npx --version
 - korean-law·kordoc·playwright MCP 서버 실행에 필요. 없으면 nodejs.org LTS 설치 안내.
 
 ### 3. MCP 서버 연결
-현재 세션에서 4개 서버의 도구가 보이는지 확인한다:
+현재 세션에서 아래 서버의 도구가 보이는지 확인한다:
 - `korean-law` — 스모크 테스트: `search_law`로 "민법" 검색 (1건이라도 반환되면 정상)
 - `kordoc` — 도구 목록 존재 확인
 - `playwright` — 도구 목록 존재 확인 (실제 검색은 Chrome 디버그 모드 실행 후 가능함을 안내)
 - `notebooklm` — (선택, 보조) 스모크 테스트: `nlm_list_notebooks` (아래 4번 로그인 완료 후)
+- `konan` — (선택, 코난수첩을 설치한 PC만) 스모크 테스트: `index_status` (감시 폴더와 파일 수가 나오면 정상). 연결 실패면 코난수첩 4.1.0 이상이 설치되어 있는지, 앱을 한 번 실행해 색인을 만들었는지 확인한다(ONBOARDING.md 5-2)
 
 플러그인 설치 직후라면 MCP 서버는 **Claude Code 재시작 후** 로드된다. 도구가 안 보이면 재시작을 먼저 안내한다.
 

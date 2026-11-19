@@ -446,7 +446,15 @@ def cmd_bash(data=None):
     if not mds:
         import glob
         for cd in case_dirs_in_command(cmd, cwd):
-            mds += glob.glob(os.path.join(cd, "workspace", "_원고", "*.md"))
+            found = glob.glob(os.path.join(cd, "workspace", "_원고", "*.md"))
+            if not found:
+                # 2026-11-19: 원고를 특정할 수 없으면 전에는 검사 없이 통과했다(시험 G1-5). 사건 폴더의 한글 생성인데
+                # 원고 인자도 _원고 폴더의 원고도 없으면 재측정 기록을 확인할 수 없으므로 막는다.
+                deny("[문체 게이트: 법률문서 층] 사건 " + os.path.basename(cd) + "에서 한글·워드 파일을 만들 원고를 "
+                     "특정할 수 없어 퇴고 후 재측정 기록을 확인할 수 없다. 명령에 원고(.md) 경로를 넣거나, 원고를 "
+                     "workspace/_원고/에 두고 다시 실행한다(${CLAUDE_PLUGIN_ROOT}/rules/hwpx.md 원고 위치).")
+                return
+            mds += found
     for path in mds:
         case_dir = case_dir_of(path)
         if case_dir and not measured_ok(case_dir, read_text(path)):

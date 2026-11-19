@@ -219,8 +219,11 @@ def cmd_bash(d=None):
     for cd in case_dirs_in_command(cmd, d.get("cwd", "") or ""):
         if not enabled(cd): continue
         wd = os.path.join(cd, "workspace", "_원고")
-        if not os.path.isdir(wd): continue
-        mds = [fn for fn in os.listdir(wd) if fn.endswith(".md")]
+        mds = [fn for fn in os.listdir(wd) if fn.endswith(".md")] if os.path.isdir(wd) else []
+        if not mds:
+            # 2026-11-19: 전에는 _원고 폴더가 없으면 검사 없이 통과했다(시험 G5-4). 원고를 특정할 수 없으면 막는다.
+            deny("사건 %s에서 한글·워드 파일을 만들 원고를 특정할 수 없다. 원고를 workspace/_원고/에 두고 "
+                 "논리 점검을 기록한 뒤 다시 실행한다(${CLAUDE_PLUGIN_ROOT}/rules/hwpx.md 원고 위치)." % os.path.basename(cd))
         # 2026-11-19: 명령에 이름이 나오는 원고만 본다. 한 사건에 보고서가 여럿이면 지금 변환하지 않는
         # 다른 원고의 해시까지 요구해 한글 생성이 막혔다(규칙 시험 2026-11-18). 이름이 나오는 원고가 없으면 전부 본다.
         named = [fn for fn in mds if os.path.splitext(fn)[0] in cmd]

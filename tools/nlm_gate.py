@@ -46,7 +46,7 @@ import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from gate_common import setup_io, HWPX_GEN, load_hook_input, self_path, project_root  # noqa: E402
+from gate_common import setup_io, HWPX_GEN, load_hook_input, self_path, project_root, case_dirs_in_command  # noqa: E402
 
 setup_io()
 
@@ -125,12 +125,28 @@ def queried_sources(case_dir):
 
 
 def audit_rows(case_dir):
+    """증거 전수 점검표의 데이터 행 수. 머리글 칸에 '파일명'이 있는 표(${CLAUDE_PLUGIN_ROOT}/rules/writing.md 게이트 2 형식)만 센다.
+    2026-11-19 수정: 전에는 파일 안의 모든 표 줄을 세어, 점검표가 1행뿐이어도 같은 파일의 다른 표 행으로
+    자료 수를 채워 통과했다(시험 G2-3). 점검표를 여러 개로 나눈 경우(권별 등)는 모두 더한다."""
     p = os.path.join(case_dir, "workspace", AUDIT)
     if not os.path.exists(p):
         return None
-    rows = [ln for ln in open(p, encoding="utf-8").read().splitlines()
-            if ln.strip().startswith("|") and not re.match(r"^\s*\|[\s\-:|]+\|\s*$", ln)]
-    return max(0, len(rows) - 1)  # 머리글 1줄 제외
+    sep = re.compile(r"^\s*\|[\s\-:|]+\|\s*$")
+    count, in_audit = 0, False
+    for ln in open(p, encoding="utf-8").read().splitlines():
+        s = ln.strip()
+        if not s.startswith("|"):
+            in_audit = False  # 표가 끝남
+            continue
+        if sep.match(ln):
+            continue
+        cells = [c.strip() for c in s.strip("|").split("|")]
+        if "파일명" in cells:
+            in_audit = True  # 점검표 머리글
+            continue
+        if in_audit and any(cells):
+            count += 1
+    return count
 
 
 def sources(case_dir):
@@ -192,7 +208,9 @@ def verdict(case_dir):
     return (not why), "; ".join(why)
 
 
-GATED = re.compile(r"/workspace/(03_outline[^/]*|04[^/]*)$|/output/", re.IGNORECASE)
+# 2026-11-19: workspace 하위 폴더(분할 모드 서면1_{쟁점}/ 등)의 개요·점검 기록도 막는다. 전에는 workspace 바로 아래만
+# 보아 하위 폴더에서는 점검표 없이 개요를 쓸 수 있었다(시험 G2-5).
+GATED = re.compile(r"/workspace/(?:[^/]+/)*(03_outline[^/]*|04[^/]*)$|/output/", re.IGNORECASE)
 
 
 def gate_msg(why, case_dir=None):
@@ -221,10 +239,12 @@ def cmd_bash(data=None):
         deny(BYPASS_MSG)
         return
     if HWPX_GEN.search(cmd):  # 한글·워드 파일 생성 명령(네 게이트 공통 목록, 2026-10-22)
-        for m in re.finditer(r"([A-Za-z]:[/\\][^\"']*?/cases/[^/\"']+)", cmd.replace("\\", "/")):
-            ok, why = verdict(m.group(1))
+        # 2026-11-19: 다른 게이트와 같이 명령과 작업 폴더(cwd)에서 사건 폴더를 찾는다. 전에는 명령에 드라이브 문자로
+        # 시작하는 절대 경로가 있을 때만 보아, 사건 폴더에서 상대 경로로 실행하면 검사하지 않았다(시험 G2-7).
+        for cd in sorted(case_dirs_in_command(cmd, data.get("cwd") or "")):
+            ok, why = verdict(cd)
             if not ok:
-                deny(gate_msg(why, m.group(1)))
+                deny(gate_msg(why, cd))
                 return
 
 

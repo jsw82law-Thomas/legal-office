@@ -25,7 +25,9 @@
   check    (Claude가 Bash로 실행) 미리 확인한다.
              py summary_gate.py check --file 원고.md
 
-04c 통과 조건
+04c 통과 조건 (원고가 여럿이면 원고마다 04c_summary_match_<원고 이름>.md에 표를 따로 둔다)
+  - 2026-11-19: 기록 줄에 그때의 표 해시를 함께 남긴다. 저장할 때 표가 그 뒤 바뀌었으면 다시 record 해야 하고,
+    같은 표를 다른 원고에 그대로 쓰는 record는 거부한다(시험 G4-5: 원고A의 표로 원고B가 통과하던 결함).
   - 표 머리글 "| 요지 항목 |" 과 데이터 행이 한 줄 이상 있다.
   - '일치' 칸에 '불일치'가 적힌 행은 '조치' 칸이 비어 있지 않다.
   - 요지가 없는 문서라면 "대조 항목 없음: {사유}" 한 줄로 대신한다.
@@ -41,11 +43,13 @@ import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from gate_common import setup_io, HWPX_GEN, load_hook_input, self_path  # noqa: E402
+from gate_common import (setup_io, HWPX_GEN, load_hook_input, self_path, table_file_for,  # noqa: E402
+                         append_record, find_record, table_files)
 
 setup_io()
 
-CHECK_FILE = "04c_summary_match.md"
+BASE = "04c_summary_match"
+CHECK_FILE = BASE + ".md"
 HEADER = "| 요지 항목 |"
 NONE_MARK = "대조 항목 없음"
 HASH_MARK = "<!-- 검증 원고 해시:"
@@ -235,59 +239,68 @@ def cmd_extract(args):
           "`py %s record --file <원고>` 로 기록한다." % (CHECK_FILE, HEADER, SELF))
 
 
-def table_verdict(case_dir):
-    p = os.path.join(case_dir, "workspace", CHECK_FILE)
-    if not os.path.exists(p):
-        return False, "workspace/%s 가 없다." % CHECK_FILE, ""
-    text = read_text(p)
-    if NONE_MARK in text:
-        tail = text.split(NONE_MARK, 1)[1].split("\n", 1)[0].strip(" :：-\t")
-        return (True, "", text) if tail else (False, "'%s' 뒤에 사유가 없다." % NONE_MARK, text)
+def table_check(path):
+    """표 파일 하나를 본다. (통과 여부, 사유, 표 블록). 2026-11-19: 표 블록(기록 줄 제외)을 돌려주어,
+    원고 해시를 기록할 때 표 해시를 함께 남기고 저장할 때 표가 바뀌지 않았는지 본다(gate_common.find_record)."""
+    if not os.path.exists(path):
+        return False, "workspace/%s 가 없다." % os.path.basename(path), ""
+    text = read_text(path)
+    m = re.search(r"(?m)^\s*(?:[-*]\s*)?" + NONE_MARK + r"\s*[:：]\s*\S.*$", text)
+    if m:
+        return True, "", m.group(0).strip()
+    if NONE_MARK in text and HEADER not in text:
+        return False, "'%s' 뒤에 사유가 없다(줄 맨 앞에 '%s: 사유')." % (NONE_MARK, NONE_MARK), ""
     if HEADER not in text:
-        return False, "표 머리글 '%s' 이 없다." % HEADER, text
+        return False, "표 머리글 '%s' 이 없다." % HEADER, ""
     lines = text.splitlines()
     start = next(i for i, ln in enumerate(lines) if HEADER in ln)
     head = [c.strip() for c in lines[start].strip().strip("|").split("|")]
-    rows = []
+    block, rows = [lines[start]], []
     for ln in lines[start + 1:]:
         if not ln.strip().startswith("|"):
-            if rows:
-                break
-            continue
+            break
+        block.append(ln)
         if re.match(r"^\s*\|[\s\-:|]+\|\s*$", ln):
             continue
         rows.append([c.strip() for c in ln.strip().strip("|").split("|")])
     if not rows:
-        return False, "표에 데이터 행이 없다.", text
+        return False, "표에 데이터 행이 없다.", ""
     if "일치" in head and "조치" in head:
         i_ok, i_act = head.index("일치"), head.index("조치")
         for r in rows:
             if len(r) > max(i_ok, i_act) and "불일치" in r[i_ok] and not r[i_act].strip(" -"):
-                return False, "불일치 행에 조치가 비어 있다: %s" % r[0], text
-    return True, "", text
+                return False, "불일치 행에 조치가 비어 있다: %s" % r[0], ""
+    return True, "", "\n".join(block)
 
 
-def recorded(text, h):
-    return any(h in ln for ln in text.splitlines() if ln.startswith(HASH_MARK))
+def table_verdict(case_dir):
+    """사건의 요지 대조 표 중 하나라도 통과하면 통과(원고를 특정할 수 없는 한글 생성 명령용)."""
+    files = table_files(case_dir, BASE)
+    if not files:
+        return False, "workspace/%s 가 없다." % CHECK_FILE, ""
+    reasons = []
+    for p in files:
+        ok, why, block = table_check(p)
+        if ok:
+            return True, "", block
+        reasons.append("%s: %s" % (os.path.basename(p), why))
+    return False, "; ".join(reasons), ""
 
 
 def cmd_record(args):
-    case_dir = case_dir_of(args.file)
+    path = os.path.abspath(args.file)
+    case_dir = case_dir_of(path)
     if not case_dir:
         print("원고가 cases/<사건>/ 아래에 있지 않다.")
         sys.exit(1)
-    ok, why, text = table_verdict(case_dir)
+    table = table_file_for(case_dir, BASE, path)
+    ok, why, block = table_check(table)
     if not ok:
         print("기록 거부: " + why)
         sys.exit(1)
-    h = sha(read_text(args.file))
-    if recorded(text, h):
-        print("이미 기록된 원고다: " + h[:12])
-        return
-    stamp = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
-    with open(os.path.join(case_dir, "workspace", CHECK_FILE), "a", encoding="utf-8") as f:
-        f.write("\n%s %s (%s, %s) -->\n" % (HASH_MARK, h, os.path.basename(args.file), stamp))
-    print("기록함: %s %s" % (os.path.basename(args.file), h[:12]))
+    ok, msg = append_record(table, HASH_MARK, path, read_text(path), block)
+    print(msg)
+    sys.exit(0 if ok else 1)
 
 
 def deny(reason):
@@ -300,18 +313,16 @@ def deny(reason):
 def block_reason(what, why):
     return ("[요지·본문 대조 게이트] " + what + " 저장 전에 요지(개요)·소결과 본문의 범죄명·결론을 대조한 기록이 있어야 한다. "
             + why + " ${CLAUDE_PLUGIN_ROOT}/rules/writing.md 게이트 8의2에 따라 `py " + SELF + " extract --file <원고>` 로 항목을 뽑고, "
-            "workspace/" + CHECK_FILE + " 표('" + HEADER + " 본문 위치 | 본문 결론 | 요지 결론 | 소결 결론 | 근거(판례·법령) | 일치 | 조치 |')를 "
+            "workspace/" + CHECK_FILE + "(원고가 여럿이면 " + BASE + "_<원고 이름>.md) 표('" + HEADER + " 본문 위치 | 본문 결론 | 요지 결론 | 소결 결론 | 근거(판례·법령) | 일치 | 조치 |')를 "
             "채워 불일치를 고친 뒤 `py " + SELF + " record --file <원고>` 로 기록한다. 원고를 고쳤으면 다시 대조·기록한다.")
 
 
 def check_text(case_dir, text, what):
     if not SUMMARY_HEAD.search(text):
         return
-    ok, why, tbl = table_verdict(case_dir)
+    ok, why = find_record(case_dir, BASE, HASH_MARK, text, table_check)
     if not ok:
         deny(block_reason(what, why))
-    if not recorded(tbl, sha(text)):
-        deny(block_reason(what, "이 원고 내용(해시)으로 대조한 기록이 없다."))
 
 
 def cmd_write(data=None):
@@ -366,15 +377,16 @@ def cmd_bash(data=None):
 
 def cmd_check(args):
     case_dir = case_dir_of(args.file)
-    ok, why, tbl = table_verdict(case_dir) if case_dir else (False, "사건 폴더 밖", "")
     text = read_text(args.file)
     if not SUMMARY_HEAD.search(text):
         print("요지·개요 제목이 없는 원고라 대상이 아니다.")
         return
-    if not ok:
-        print("불통과: " + why)
+    if not case_dir:
+        print("불통과: 사건 폴더 밖")
         sys.exit(1)
-    print("통과" if recorded(tbl, sha(text)) else "불통과: 이 원고 내용으로 기록한 해시가 없다.")
+    ok, why = find_record(case_dir, BASE, HASH_MARK, text, table_check)
+    print("통과" if ok else "불통과: " + why)
+    sys.exit(0 if ok else 1)
 
 
 def main():

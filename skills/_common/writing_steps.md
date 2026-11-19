@@ -184,7 +184,7 @@ strategy.md 없이 가면 게이트 1이 근거 없이 쓰이고, 자료 확인 
 
 ### Step 9: 게이트 10 — 원본 대조 판정 + 서면 저장 전 최종 점검
 
-1. **게이트 10 원본 대조 판정**: 삭제까지 끝난 본문을 처음부터 읽으며 원본 대조 대상 항목(금액·날짜·기간·수량, 조항·문서 문언 인용, 상대방 서면 인용, 사진·표에서 읽은 값, 사람 이름)을 전부 뽑아 `workspace/04b_source_check.md` 표와 맞춘다. 표에 없는 항목은 그 자리에서 1층(전처리 텍스트) → 1.5층(원본 쪽 그림) → 필요 시 2층(사용자 확인)을 거쳐 행을 채운다. 통과 조건과 표 형식은 `${CLAUDE_PLUGIN_ROOT}/rules/writing.md` 게이트 10. 훅 `source_gate.py`가 이 표 없이는 `output/` 쓰기를 막는다.
+1. **게이트 10 원본 대조 판정**: 삭제까지 끝난 본문을 처음부터 읽으며 원본 대조 대상 항목(금액·날짜·기간·수량, 조항·문서 문언 인용, 상대방 서면 인용, 사진·표에서 읽은 값, 사람 이름)을 전부 뽑아 `workspace/04b_source_check.md` 표와 맞춘다. 표에 없는 항목은 그 자리에서 1층(전처리 텍스트) → 1.5층(원본 쪽 그림) → 필요 시 2층(사용자 확인)을 거쳐 행을 채운다. 통과 조건과 표 형식은 `${CLAUDE_PLUGIN_ROOT}/rules/writing.md` 게이트 10. 표가 통과하면 `py ${CLAUDE_PLUGIN_ROOT}/tools/source_gate.py record --file <원고>`로 원고 내용을 기록한다(원고나 표를 수정하면 다시 기록. 원고가 여럿이면 원고마다 `04b_source_check_<원고 이름>.md`). 훅 `source_gate.py`가 이 기록 없이는 `output/` 쓰기를 막는다.
 2. **소리내어 읽기**: 모든 문장을 한 번씩 다시 읽으며 세 질문을 한다. 이 문장을 법정(수사관·의뢰인) 앞에서 말로 낭독하면 어색하지 않은가, 내 주장을 전진시키는가 장식인가, 신뢰도를 깎는가. 어색·장식·손상 문장은 수정·삭제.
 3. **최종 점검 전수**: `${CLAUDE_PLUGIN_ROOT}/rules/writing.md` '서면 저장 전 최종 점검' 항목과 그 항목이 가리키는 문체 규칙 원본 `${CLAUDE_PLUGIN_ROOT}/rules/wording.md`를 모두 확인한다. 먼저 원고를 `python -I ${CLAUDE_PLUGIN_ROOT}/tools/stylecheck/stylecheck.py <원고>`로 검사해 0건을 확인한다(재측정 훅은 정밀 패턴 다섯 가지만 본다). 훅이 잡는 것은 정규식이므로 목록 밖 표현은 직접 읽어 찾는다. 법률문서 유형이면 `style_gate.py measure --before`로 재측정한다(`${CLAUDE_PLUGIN_ROOT}/rules/style.md` 3절).
 

@@ -10,6 +10,8 @@
 - self_path(): 안내문에 적을 스크립트 경로(플러그인이면 ${CLAUDE_PLUGIN_ROOT}/tools/, 아니면 프로젝트 ${CLAUDE_PLUGIN_ROOT}/tools/).
 - case_dirs_in_command(): 명령 문자열과 cwd에서 cases/<사건> 폴더를 찾는다.
 """
+import glob
+import hashlib
 import io
 import json
 import os
@@ -75,6 +77,87 @@ def _norm_drive(p):
     if m:
         return m.group(1).upper() + ":/" + m.group(2)
     return p
+
+
+# ---------------- 원고 해시 기록(원본 대조 04b·요지 대조 04c 공통, 2026-11-19) ----------------
+# 계기: 대조 표가 사건당 파일 하나라, 원고A를 대조한 표를 고치지 않은 채 원고B의 해시를 기록해도 통과했다
+# (시험 G3-6·G4-5). 기록 줄에 그때의 「표 해시」를 함께 남기고, 저장할 때 표가 그 뒤 변경되지 않았는지 보며,
+# 같은 표를 다른 원고에 다시 쓰는 기록은 거부한다. 원고가 여럿인 사건은 표 파일을 원고마다
+# `<기본 이름>_<원고 이름>.md`로 따로 둔다(record가 그 파일이 있으면 그것을 쓴다).
+#   기록 줄: <!-- {표지} {원고 해시 64자} ({원고 파일 이름}, {시각}, 표 {표 해시 12자}) -->
+
+def content_sha(text):
+    return hashlib.sha256(text.replace("\r\n", "\n").strip().encode("utf-8")).hexdigest()
+
+
+def table_files(case_dir, base):
+    """workspace/<base>.md 와 workspace/<base>_*.md (원고별 표)."""
+    ws = os.path.join(case_dir, "workspace")
+    return sorted(glob.glob(os.path.join(ws, base + ".md")) + glob.glob(os.path.join(ws, base + "_*.md")))
+
+
+def table_file_for(case_dir, base, manuscript):
+    stem = os.path.splitext(os.path.basename(manuscript))[0]
+    own = os.path.join(case_dir, "workspace", "%s_%s.md" % (base, stem))
+    return own if os.path.exists(own) else os.path.join(case_dir, "workspace", base + ".md")
+
+
+def _record_re(mark):
+    return re.compile(re.escape(mark) + r"\s*([0-9a-f]{64})\s*\(([^,)]*)(?:,\s*([^,)]*))?(?:,\s*표\s*([0-9a-f]{12}))?\)")
+
+
+def record_lines(text, mark):
+    """[(원고 해시, 원고 이름, 표 해시 또는 None)]"""
+    return [(m.group(1), m.group(2).strip(), m.group(4)) for m in _record_re(mark).finditer(text or "")]
+
+
+def append_record(table_path, mark, manuscript, text, block):
+    """표가 통과한 뒤 부른다. (성공 여부, 안내문)"""
+    import datetime
+    h, name, tsha = content_sha(text), os.path.basename(manuscript), content_sha(block)[:12]
+    cur = open(table_path, encoding="utf-8").read()
+    for rh, rname, rt in record_lines(cur, mark):
+        if rh == h and rt == tsha:
+            return True, "이미 기록된 원고다: %s %s" % (name, h[:12])
+        if rt == tsha and rname != name:
+            return False, ("기록 거부: 이 표(%s)는 원고 %s를 대조할 때 쓴 표 그대로다. 원고 %s를 대조한 내용으로 표를 갱신하거나, "
+                           "원고마다 표 파일을 따로 두어(%s) 대조한 뒤 기록한다."
+                           % (os.path.basename(table_path), rname, name,
+                              os.path.basename(table_path).rsplit(".", 1)[0] + "_" + os.path.splitext(name)[0] + ".md"))
+    stamp = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
+    with open(table_path, "a", encoding="utf-8") as f:
+        f.write("\n%s %s (%s, %s, 표 %s) -->\n" % (mark, h, name, stamp, tsha))
+    return True, "기록함: %s %s (표 %s)" % (name, h[:12], tsha)
+
+
+def find_record(case_dir, base, mark, text, table_check):
+    """저장하려는 원고 내용(text)의 기록이 유효한가. table_check(path) -> (ok, why, block).
+    (통과 여부, 사유)"""
+    h = content_sha(text)
+    files = table_files(case_dir, base)
+    if not files:
+        return False, "workspace/%s.md 가 없다." % base
+    seen = []
+    for p in files:
+        try:
+            cur = open(p, encoding="utf-8").read()
+        except Exception as e:
+            raise RuntimeError("%s 를 읽지 못했다: %r" % (os.path.basename(p), e))
+        for rh, rname, rt in record_lines(cur, mark):
+            if rh != h:
+                continue
+            ok, why, block = table_check(p)
+            if not ok:
+                seen.append("%s: %s" % (os.path.basename(p), why))
+            elif not rt:
+                seen.append("%s: 표 해시가 없는 옛 형식 기록이다(다시 record 한다)" % os.path.basename(p))
+            elif rt != content_sha(block)[:12]:
+                seen.append("%s: 기록한 뒤 표가 변경되었다(다시 대조하고 record 한다)" % os.path.basename(p))
+            else:
+                return True, ""
+    if seen:
+        return False, "; ".join(seen)
+    return False, "이 원고 내용(해시)으로 대조를 기록한 적이 없다."
 
 
 def case_dirs_in_command(cmd, cwd=""):

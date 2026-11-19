@@ -225,7 +225,7 @@ def gate_msg(why, case_dir=None):
                 "(${CLAUDE_PLUGIN_ROOT}/rules/structure.md '옛 NLM 연결 사건'). `py " + self_path("preprocess.py") + " <사건 폴더> --add <파일|폴더>`로 "
                 "이번 문서에 필요한 자료부터 등록할 수 있고, 등록하지 않은 자료의 범위는 workspace/" + AUDIT + " 머리에 기재한다.")
     return ("[NLM 질의 게이트] NLM 연결 사건의 개요·서면을 쓰기 전에 노트북 질의를 먼저 해야 한다. " + why +
-            ". ${CLAUDE_PLUGIN_ROOT}/rules/writing.md 전제 원칙에 따라 ① 소스마다 source_ids를 지정해 nlm_ask 로 내용을 확인하고"
+            ". ${CLAUDE_PLUGIN_ROOT}/rules/writing.md 자료 확인 원칙에 따라 ① 소스마다 source_ids를 지정해 nlm_ask 로 내용을 확인하고"
             "(반복 상세화), ② 그 결과로 workspace/" + AUDIT + " 표(| 파일명 | 자료 유형 | 이 서면 용도 | 미사용이면 사유 | 수치 요약 |)를 "
             "소스 수만큼 채운 뒤 진행한다. 상태 확인: `py " + SELF + " check --case <사건 폴더>`.")
 

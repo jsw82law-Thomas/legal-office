@@ -36,14 +36,74 @@ setup_io()
 ORDER = {
     "write": [("style_gate", "cmd_write"), ("source_gate", "cmd_write"), ("nlm_gate", "cmd_write"),
               ("summary_gate", "cmd_write"), ("logic_gate", "cmd_write")],
-    "bash": [("nlm_gate", "cmd_bash"), ("style_gate", "cmd_bash"), ("summary_gate", "cmd_bash"),
-             ("logic_gate", "cmd_bash")],
+    "bash": [("nlm_gate", "cmd_bash"), ("style_gate", "cmd_bash"), ("source_gate", "cmd_bash"),
+             ("summary_gate", "cmd_bash"), ("logic_gate", "cmd_bash")],
     "prompt": [("style_gate", "cmd_prompt")],
     "source": [("nlm_gate", "cmd_source")],
     "log": [("nlm_gate", "cmd_log")],
     "reset": [("style_gate", "cmd_reset")],
 }
 DENY = '"permissionDecision": "deny"'
+
+# 셸 명령으로 사건 output/에 쓰는 우회 차단(2026-11-19 회귀 시험에서 발견: `cp`로 원고를 output에 복사하면
+# Write·Edit에 걸린 게이트를 거치지 않았다. 시험 G0-7~G0-11). 한글·워드 생성 명령(HWPX_GEN)은 각 게이트가 따로 본다.
+OUT_DIR = re.compile(r"/cases/[^/]+/output(?:/|$)", re.IGNORECASE)
+COPY_VERBS = {"cp", "mv", "copy", "move", "xcopy", "robocopy", "copy-item", "move-item", "cpi", "mi", "install", "rsync"}
+WRITE_VERBS = {"set-content", "add-content", "out-file", "tee", "tee-object", "new-item", "sc", "ac"}
+TOKEN = re.compile(r'"([^"]*)"|\'([^\']*)\'|(\S+)')
+SEG = re.compile(r"&&|\|\||[;|\n]")
+REDIRECT = re.compile(r"(?<![0-9&<>=-])>{1,2}\s*(\"[^\"]+\"|'[^']+'|[^\s;&|]+)")
+PY_WRITE = re.compile(r"shutil\.(?:copy|move)|write_text|write_bytes|open\([^)]*['\"][wa]")
+PATHLIKE = re.compile(r"[^\s\"'(),=]*output[\\/][^\s\"'(),]*")
+
+
+def _is_output(tok, cwd):
+    t = (tok or "").strip().strip("\"'")
+    if not t or t.startswith("-") or t.startswith("$"):
+        return False
+    t = os.path.expanduser(t)
+    p = os.path.abspath(os.path.join(cwd, t) if cwd else t).replace("\\", "/")
+    return bool(OUT_DIR.search(p))
+
+
+def output_write_target(cmd, cwd):
+    """명령이 사건 output/에 파일을 쓰면 그 대상 경로를, 아니면 None을 돌려준다. 읽기·다른 곳으로 복사는 막지 않는다."""
+    for m in REDIRECT.finditer(cmd):
+        if _is_output(m.group(1), cwd):
+            return m.group(1)
+    for seg in SEG.split(cmd):
+        toks = [a or b or c for a, b, c in TOKEN.findall(seg)]
+        if toks and toks[0].lower() == "sudo":
+            toks = toks[1:]
+        if not toks:
+            continue
+        verb, args = toks[0].lower(), toks[1:]
+        named = {}
+        for i, a in enumerate(args[:-1]):
+            if a.startswith("-"):
+                named[a.lower()] = args[i + 1]
+        pos = [a for i, a in enumerate(args) if not a.startswith("-") and not (i and args[i - 1].lower() in named)]
+        if verb in COPY_VERBS:
+            dest = named.get("-destination") or named.get("-dest") or (pos[-1] if pos else None)
+            if dest and _is_output(dest, cwd):
+                return dest
+        elif verb in WRITE_VERBS:
+            dest = named.get("-path") or named.get("-filepath") or named.get("-literalpath") or (pos[0] if pos else None)
+            if dest and _is_output(dest, cwd):
+                return dest
+    if PY_WRITE.search(cmd):
+        for p in PATHLIKE.findall(cmd):
+            if _is_output(p, cwd):
+                return p
+    return None
+
+
+def output_write_deny(target):
+    reason = ("[게이트 실행 창구] 사건 output/에는 셸 명령(복사·이동·리디렉션·파일 쓰기)으로 파일을 쓰지 않는다: %s. "
+              "원고는 Write 도구로 output/에 저장해 문체·원본 대조·자료 확인·요지 대조·논리 점검 게이트를 거치게 하고, "
+              "한글·워드 파일은 생성 도구로 만든다. output/의 파일을 읽거나 다른 곳으로 복사하는 명령은 막지 않는다." % target)
+    return json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
+                                              "permissionDecisionReason": reason}}, ensure_ascii=False)
 
 
 def in_scope(mode, data):
@@ -75,6 +135,18 @@ def main():
         return 0
     mode = sys.argv[1]
     data = load_hook_input()
+    if mode == "bash":
+        cmd = ((data or {}).get("tool_input") or {}).get("command") or ""
+        if not HWPX_GEN.search(cmd):
+            try:
+                target = output_write_target(cmd, (data or {}).get("cwd") or "")
+            except Exception as e:  # 판별 오류로 무관한 명령이 막히지 않게 한다
+                sys.stderr.write("output 쓰기 판별 오류: %r\n" % e)
+                target = None
+            if target:
+                sys.stdout.write(output_write_deny(target) + "\n")
+                sys.stdout.flush()
+                return 0
     for mod_name, fn_name in ORDER[mode]:
         buf = io.StringIO()
         failed = None

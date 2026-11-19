@@ -7,7 +7,7 @@
 공문서위조·공인부정사용·허위공문서작성·직권남용권리행사방해도 빠져 있었다. 개요 단계에서 떠올린
 착안(투표록 공용서류무효)을 판례 검색 결과로 다시 거르지 않고 본문에 남긴 것도 같은 원인이다.
 요지는 글 전체의 핵심을 포괄해야 하고, 범죄 성립 검토에서 핵심은 범죄명과 결론이다.
-규칙 본문은 ${CLAUDE_PLUGIN_ROOT}/rules/writing.md 게이트 8의2.
+규칙 본문은 ${CLAUDE_PLUGIN_ROOT}/rules/writing.md 「전체 점검」의 요지 대조.
 
 동작
   extract  (Claude가 Bash로 실행) 원고에서 요지 블록·본문 절·소결마다 나오는 범죄명(검토 항목)을
@@ -136,6 +136,18 @@ def parse_blocks(md):
             continue
         m1 = re.match(r"^#{1,2}\s+(\d+)\.\s*(.*)$", s)
         m2 = re.match(r"^#{2,3}\s+(\d+\)|[가-힣]\.)\s*(.*)$", s)
+        # 번호 없는 제목(「## 범죄사실의 요지」 등). 2026-11-19 회귀 시험: 저장 훅(SUMMARY_HEAD)은 이 제목을 요지로
+        # 인식하는데 추출은 번호 붙은 제목만 읽어, 요지 대조 표를 손으로 만들어야 했다.
+        m0 = None if (m1 or m2) else re.match(r"^#{1,2}\s+(.+)$", s)
+        if m0:
+            close_sec()
+            title = m0.group(1).strip()
+            top, top_title, sub, sub_title = title[:12], title, "", ""
+            in_summary = bool(SUMMARY_TITLE.search(title))
+            cur_block, in_concl = None, False
+            if not in_summary:
+                cur_sec = [title[:12], title, ""]
+            continue
         if m1:
             close_sec()
             top, top_title, sub, sub_title = m1.group(1), m1.group(2), "", ""
@@ -184,7 +196,7 @@ def cmd_extract(args):
     extra = [x.strip() for x in (args.terms or "").split(",") if x.strip()]
     summary, sections, conclusions = parse_blocks(md)
     if not summary:
-        print("요지·개요 절(# N. …요지/개요)을 찾지 못했다. 제목을 확인하라.")
+        print("요지·개요 절(「# 요지」, 「# N. …요지/개요」 등)을 찾지 못했다. 제목을 확인하라.")
         return
     print("## 요지 블록별 검토 항목")
     sum_terms = {}
@@ -312,7 +324,7 @@ def deny(reason):
 
 def block_reason(what, why):
     return ("[요지·본문 대조 게이트] " + what + " 저장 전에 요지(개요)·소결과 본문의 범죄명·결론을 대조한 기록이 있어야 한다. "
-            + why + " ${CLAUDE_PLUGIN_ROOT}/rules/writing.md 게이트 8의2에 따라 `py " + SELF + " extract --file <원고>` 로 항목을 뽑고, "
+            + why + " ${CLAUDE_PLUGIN_ROOT}/rules/writing.md 「전체 점검」의 요지 대조 절차에 따라 `py " + SELF + " extract --file <원고>` 로 항목을 뽑고, "
             "workspace/" + CHECK_FILE + "(원고가 여럿이면 " + BASE + "_<원고 이름>.md) 표('" + HEADER + " 본문 위치 | 본문 결론 | 요지 결론 | 소결 결론 | 근거(판례·법령) | 일치 | 조치 |')를 "
             "채워 불일치를 고친 뒤 `py " + SELF + " record --file <원고>` 로 기록한다. 원고를 고쳤으면 다시 대조·기록한다.")
 

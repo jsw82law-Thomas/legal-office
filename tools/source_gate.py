@@ -9,6 +9,8 @@
 동작
   write   (PreToolUse: Write|Edit|MultiEdit) cases/<사건>/output/ 아래에 쓸 때 확인한다.
           .md 문서는 그 내용의 해시가 대조 기록에 있어야 하고, 그 밖의 문서는 대조 표만 확인한다.
+  bash    (PreToolUse: Bash|PowerShell, gates.py 경유) 한글·워드 파일 생성 명령(gate_common.HWPX_GEN)도 원고 내용의
+          기록을 요구한다. 원고는 명령 인자의 .md, 없으면 workspace/_원고/의 원고(2026-11-19 추가).
   record  (Claude가 Bash로 실행) 대조 표가 통과 조건을 갖췄으면 원고 내용의 해시를 표 파일 끝에 기록한다.
             py source_gate.py record --file <원고.md>
           원고를 고치면 다시 대조하고 record 한다. 같은 표를 다른 원고에 그대로 쓰면 기록을 거부한다.
@@ -32,7 +34,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from gate_common import (setup_io, load_hook_input, self_path, table_file_for, append_record,  # noqa: E402
-                         find_record, table_files, content_sha)
+                         find_record, table_files, content_sha, HWPX_GEN, case_dirs_in_command)
 
 setup_io()
 
@@ -138,11 +140,49 @@ def cmd_write(data=None):
         return
     text = new_text(path, ti, data.get("tool_name", "")) if norm.lower().endswith(".md") else None
     ok, why = verdict(case_dir, text)
-    if ok:
+    if not ok:
+        deny("최종 서면을 output/ 에 쓰기 전에 이 원고 내용으로 원본 대조를 기록해야 한다. " + why)
+
+
+def cmd_bash(data=None):
+    """한글·워드 파일 생성 명령(gate_common.HWPX_GEN)도 같은 기록을 요구한다.
+    2026-11-19 추가: 전에는 output 쓰기만 보아, 원고를 output에 저장하지 않고 _원고에서 바로 한글 파일을
+    만들면 원본 대조 없이 통과했다(시험 G3-10·G3-12, 확인 항목 동결 목록 작업에서 발견).
+    원고는 명령 인자의 .md, 없으면 workspace/_원고/ 가운데 이름이 명령에 나오는 원고(없으면 전부)."""
+    data = load_hook_input(data)
+    cmd = (data.get("tool_input") or {}).get("command", "") or ""
+    if not HWPX_GEN.search(cmd):
         return
+    toks = re.findall(r'"([^"]+)"|\'([^\']+)\'|(\S+)', cmd)
+    mds = [a or b or c for a, b, c in toks]
+    mds = [a for a in mds if a.lower().endswith(".md") and os.path.isfile(a)]
+    if mds:
+        for md in mds:
+            cd = case_dir_of(md)
+            if cd and os.path.isdir(cd):
+                ok, why = verdict(cd, open(md, encoding="utf-8").read())
+                if not ok:
+                    deny("한글·워드 파일을 만들기 전에 원고 %s의 현재 내용으로 원본 대조를 기록해야 한다. %s"
+                         % (os.path.basename(md), why))
+        return
+    for cd in case_dirs_in_command(cmd, data.get("cwd", "") or ""):
+        if not target(cd):
+            continue
+        wd = os.path.join(cd, "workspace", "_원고")
+        names = sorted(fn for fn in os.listdir(wd) if fn.endswith(".md")) if os.path.isdir(wd) else []
+        if not names:
+            deny("사건 %s에서 한글·워드 파일을 만들 원고를 특정할 수 없다. 원고를 workspace/_원고/에 두거나 "
+                 "명령에 원고(.md)를 넣는다." % os.path.basename(cd))
+        named = [fn for fn in names if os.path.splitext(fn)[0] in cmd]
+        for fn in (named or names):
+            ok, why = verdict(cd, open(os.path.join(wd, fn), encoding="utf-8").read())
+            if not ok:
+                deny("한글·워드 파일을 만들기 전에 원고 %s의 현재 내용으로 원본 대조를 기록해야 한다. %s" % (fn, why))
+
+
+def deny(why):
     reason = (
-        "[원본 대조 게이트] 최종 서면을 output/ 에 쓰기 전에 이 원고 내용으로 원본 대조를 기록해야 한다. "
-        + why + " ${CLAUDE_PLUGIN_ROOT}/rules/writing.md '원본 대조 원칙'(게이트 10)에 따라 workspace/" + CHECK_FILE
+        "[원본 대조 게이트] " + why + " ${CLAUDE_PLUGIN_ROOT}/rules/writing.md '원본 대조 원칙'(게이트 10)에 따라 workspace/" + CHECK_FILE
         + "(원고가 여럿이면 " + BASE + "_<원고 이름>.md)에 서면에 옮긴 금액·날짜·이름·조항 문언·인용을 전처리 텍스트(_text)와 "
         "원본 쪽 그림(`preprocess.py <사건> --page <자료 ID> <쪽>`)으로 대조해 표 '" + HEADER +
         " 전처리 텍스트 | 대조 원본 | 일치 여부 | 조치 |'에 항목별로 기재하고(불일치 행은 조치 기재), "
@@ -153,6 +193,7 @@ def cmd_write(data=None):
     print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse",
                                              "permissionDecision": "deny",
                                              "permissionDecisionReason": reason}}, ensure_ascii=False))
+    sys.exit(0)
 
 
 def cmd_record(args):
@@ -185,6 +226,7 @@ def main():
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("write")
+    sub.add_parser("bash")
     r = sub.add_parser("record")
     r.add_argument("--file", required=True)
     c = sub.add_parser("check")
@@ -193,6 +235,8 @@ def main():
     args = ap.parse_args()
     if args.cmd == "write":
         cmd_write()
+    elif args.cmd == "bash":
+        cmd_bash()
     elif args.cmd == "record":
         cmd_record(args)
     else:

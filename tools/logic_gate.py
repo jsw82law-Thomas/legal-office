@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-논리 점검 게이트 (2026-10-21 사용자 지시, 게이트 8의3).
+논리 점검 게이트 (2026-10-21 사용자 지시, ${CLAUDE_PLUGIN_ROOT}/rules/writing.md 「설계」·「전체 점검」의 논리 점검).
 
 계기: 직무유기 검토의 시·도선관위 보고서 결론에 "직무를 수행하기는 하였으므로 부실한 수행에 그쳤다는
 반론이 강함"이라고 써, 상대방 항변을 결론으로 올렸다. 직무를 넓게 잡아(인쇄매수 결정) 경고·지시가
@@ -28,7 +28,8 @@
   A 결론부 항변 채택 문구  B 반박 없는 예상 항변  C '기록 없음' 뒤 의미를 지우는 문장
   D 검색 범위 없는 '없음'  E 2012도15257을 본문(법리 절 밖)에서 반박 없이 인용
 04d 표: | 번호 | 항목 | 위치(문장 앞부분) | 조치 |  — 조치 칸이 비면 통과하지 못한다.
-논증표: workspace/_작업자료/논증표_<원고 이름>.md 에 '사용자 확인: YYYY-MM-DD'와 '교차 검토: 반영 완료' 줄.
+논증표: workspace/_작업자료/논증표_<원고 이름>.md 에 '사용자 확인: YYYY-MM-DD'와 '교차 검토: 반영 완료' 줄
+(사용자가 교차 검토를 하지 말라고 했으면 '교차 검토: 생략(사용자 지시 YYYY-MM-DD, 「지시 원문」)', 2026-11-19).
 """
 import argparse, datetime, hashlib, io, json, os, re, sys
 
@@ -126,8 +127,15 @@ def nonzero_argtable(case_dir, stem):
     p = os.path.join(case_dir, "workspace", "_작업자료", "논증표_%s.md" % stem)
     if not os.path.exists(p): return "논증표(%s)가 없다." % os.path.relpath(p, case_dir)
     t = open(p, encoding="utf-8").read()
-    if not re.search(r"사용자 확인:\s*\d{4}-\d{2}-\d{2}", t): return "논증표에 '사용자 확인: YYYY-MM-DD' 줄이 없다(사용자에게 논증표를 보여 주고 확인받은 날짜)."
-    if not re.search(r"교차 검토:\s*반영 완료", t): return "논증표에 '교차 검토: 반영 완료' 줄이 없다(${CLAUDE_PLUGIN_ROOT}/rules/angles.md H 교차 모델 검토)."
+    # 2026-11-19: 사용자 지시로 확인을 하지 않았으면 '${CLAUDE_PLUGIN_ROOT}/rules/writing.md' 4절의 한 가지 생략 형식도 인정한다(시험 G5-9).
+    if not re.search(r"사용자 확인:\s*(?:\d{4}-\d{2}-\d{2}|생략\(사용자 지시\s*\d{4}-\d{2}-\d{2})", t):
+        return ("논증표에 '사용자 확인: YYYY-MM-DD' 줄이 없다(사용자에게 논증표를 보여 주고 확인받은 날짜). 사용자가 확인을 하지 "
+                "말라고 했으면 '사용자 확인: 생략(사용자 지시 YYYY-MM-DD, 「지시 원문」)'을 기재한다.")
+    # 2026-11-19: 사용자가 교차 검토(사건 자료의 외부 전송)를 하지 말라고 하면 그 지시를 기재하고 통과한다.
+    # 전에는 기재할 형식이 없어 원고까지만 쓰고 output 저장·한글 생성이 막혔다(회귀 시험, 시험 G5-6~G5-8).
+    if not re.search(r"교차 검토:\s*(?:반영 완료|생략\(사용자 지시\s*\d{4}-\d{2}-\d{2})", t):
+        return ("논증표에 '교차 검토: 반영 완료' 줄이 없다(${CLAUDE_PLUGIN_ROOT}/rules/angles.md H-3 교차 검토). 사용자가 교차 검토를 하지 말라고 "
+                "했으면 '교차 검토: 생략(사용자 지시 YYYY-MM-DD, 「지시 원문」)'을 기재한다.")
     return ""
 
 
@@ -188,7 +196,7 @@ def deny(reason):
                                              "permissionDecisionReason": "[논리 점검 게이트] " + reason +
                                              " 절차: 논증표 사용자 확인 → 교차 모델 검토 반영 → `py " + SELF +
                                              " check --file <원고>` → workspace/" + CHECK + " 표(| 번호 | 항목 | 위치 | 조치 |) 작성 → `py " +
-                                             SELF + " record --file <원고>`. 규칙: ${CLAUDE_PLUGIN_ROOT}/rules/writing.md 게이트 8의3, 사건 strategy.md 3-2의2."}},
+                                             SELF + " record --file <원고>`. 규칙: ${CLAUDE_PLUGIN_ROOT}/rules/writing.md 「설계」·「전체 점검」의 논리 점검, 사건 strategy.md 3-2의2."}},
                      ensure_ascii=False))
     sys.exit(0)
 

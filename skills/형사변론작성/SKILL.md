@@ -5,7 +5,7 @@ description: "형사 변론요지서·변호인의견서를 게이트 0~11을 �
 
 # 형사변론작성 스킬 (게이트 기반 단일 메인)
 
-공통 단계는 `${CLAUDE_PLUGIN_ROOT}/skills/_common/writing_steps.md`를 Read해 그대로 따른다. 이 파일에는 형사 서면에서 **다른 점만** 적는다. 규칙 본문은 `${CLAUDE_PLUGIN_ROOT}/rules/writing.md`·`${CLAUDE_PLUGIN_ROOT}/rules/strategy.md`.
+공통 단계는 `${CLAUDE_PLUGIN_ROOT}/skills/_common/writing_steps.md`를 Read해 그대로 따른다. 이 파일에는 형사 서면에서 **다른 점만** 기재한다. 규칙 본문은 `${CLAUDE_PLUGIN_ROOT}/rules/writing.md`·`${CLAUDE_PLUGIN_ROOT}/rules/writing_rules.md`·`${CLAUDE_PLUGIN_ROOT}/rules/strategy.md`.
 
 ## 실행 모드 (서면 종류 결정)
 
@@ -68,7 +68,7 @@ description: "형사 변론요지서·변호인의견서를 게이트 0~11을 �
 
 ## Step 3: 게이트 2 — 추가 조건
 
-열 이름은 `| 파일명 | 자료 유형 | 이 서면 용도 | 미사용이면 사유 | 수치/페이지 요약 |`. **수사기록은 반드시 페이지 범위를 적는다**(예: 수사기록_제1권.pdf — 총 250면, 증거 능력 다툼).
+열 이름은 `| 파일명 | 자료 유형 | 이 서면 용도 | 미사용이면 사유 | 수치/페이지 요약 |`. **수사기록은 반드시 페이지 범위를 기재한다**(예: 수사기록_제1권.pdf — 총 250면, 증거 능력 다툼).
 
 ## Step 4: 게이트 3 — 검사·피해자 주장 소스 맵핑
 
@@ -80,7 +80,7 @@ description: "형사 변론요지서·변호인의견서를 게이트 0~11을 �
 ## 목차
 1. 변호인 의견의 요지
 2. {제1 방어선 제목} — 무죄 주장 (승부처)
-   가. {쟁점 1} — 주장 선언형 소제목 / 나. {쟁점 2}
+   가. {쟁점 1} — 핵심 판단을 요약한 명사구 소제목(규칙 #24) / 나. {쟁점 2}
 3. {제2 방어선 제목} — 양형 감경
    가. {양형 사유 1} / 나. {양형 사유 2}
 4. 결어
@@ -119,7 +119,7 @@ description: "형사 변론요지서·변호인의견서를 게이트 0~11을 �
 - [x] 증거 능력 주장 시 판시 유형 체크 준수
 ```
 
-저장: `output/[서면명]_[YYYY-MM-DD].md`. 완료 보고에 제1 방어선(분량 %)·제2 방어선(분량 %)·삭제율을 적는다.
+저장: `output/[서면명]_[YYYY-MM-DD].md`. 완료 보고에 제1 방어선(분량 %)·제2 방어선(분량 %)·삭제율을 기재한다.
 
 ## 핵심 규칙 요약
 
@@ -131,4 +131,4 @@ description: "형사 변론요지서·변호인의견서를 게이트 0~11을 �
 6. 1심 판결문은 비판 대상으로만 인용.
 7. "제1 주장/제2 주장" 번호 명칭 본문 미사용.
 8. 양형 사유는 구체 서술.
-9. `${CLAUDE_PLUGIN_ROOT}/rules/writing.md`·`${CLAUDE_PLUGIN_ROOT}/rules/strategy.md` 전수 준수. 자료 확인 원칙(상세화) 적용.
+9. `${CLAUDE_PLUGIN_ROOT}/rules/writing.md`·`${CLAUDE_PLUGIN_ROOT}/rules/writing_rules.md`·`${CLAUDE_PLUGIN_ROOT}/rules/strategy.md` 전수 준수. 자료 확인 원칙(상세화) 적용.

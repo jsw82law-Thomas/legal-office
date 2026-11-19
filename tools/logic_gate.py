@@ -21,7 +21,8 @@
   write   (PreToolUse: Write|Edit|MultiEdit) cases/<사건>/output/ 에 쓰는 문서는 해시 기록이 있어야 한다.
   bash    (PreToolUse: Bash|PowerShell) 대상 사건에서 한글·워드 파일을 만드는 명령(hwp_from_html·
           md_to_lbox_html·gen_*hwpx*·insert_captures·repack·patch_hwpx_text·build_docx)은
-          workspace/_원고/*.md 전부의 현재 해시가 04d에 기록되어 있어야 한다.
+          명령에 이름이 나오는 workspace/_원고/*.md의 현재 해시가 04d에 기록되어 있어야 한다
+          (이름이 나오는 원고가 없으면 _원고/*.md 전부. 2026-11-19).
 
 점검 항목
   A 결론부 항변 채택 문구  B 반박 없는 예상 항변  C '기록 없음' 뒤 의미를 지우는 문장
@@ -219,10 +220,13 @@ def cmd_bash(d=None):
         if not enabled(cd): continue
         wd = os.path.join(cd, "workspace", "_원고")
         if not os.path.isdir(wd): continue
-        for fn in os.listdir(wd):
-            if fn.endswith(".md"):
-                t = open(os.path.join(wd, fn), encoding="utf-8").read()
-                if not recorded(cd, t): deny("한글·워드 파일 생성 전에 원고 %s의 현재 내용으로 논리 점검을 기록해야 한다." % fn)
+        mds = [fn for fn in os.listdir(wd) if fn.endswith(".md")]
+        # 2026-11-19: 명령에 이름이 나오는 원고만 본다. 한 사건에 보고서가 여럿이면 지금 변환하지 않는
+        # 다른 원고의 해시까지 요구해 한글 생성이 막혔다(규칙 시험 2026-11-18). 이름이 나오는 원고가 없으면 전부 본다.
+        named = [fn for fn in mds if os.path.splitext(fn)[0] in cmd]
+        for fn in (named or mds):
+            t = open(os.path.join(wd, fn), encoding="utf-8").read()
+            if not recorded(cd, t): deny("한글·워드 파일 생성 전에 원고 %s의 현재 내용으로 논리 점검을 기록해야 한다." % fn)
 
 
 if __name__ == "__main__":

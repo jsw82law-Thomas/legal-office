@@ -13,8 +13,12 @@ r"""
 
 사용
   py preprocess.py <사건 폴더>                          input\ 파일을 등록하고 텍스트가 없는 자료를 모두 처리
-  py preprocess.py <사건 폴더> --add <파일|폴더> [--group 증거] [--start 기록 시작쪽]
-                                                         바깥 원본을 경로로 등록(복사 안 함). 폴더면 그 안 PDF 전부
+  py preprocess.py <사건 폴더> --add <파일|폴더> [--group 증거] [--start 기록 시작쪽] [--pages 508-509,773]
+                                                         바깥 원본을 경로로 등록(복사 안 함). 폴더면 그 안 PDF 전부.
+                                                         --pages 는 큰 PDF에서 그 쪽들만 등록(쪽 번호는 원본 PDF 쪽)
+  받는 형식(2026-11-19 추가): 메일(.eml: 머리·본문·첨부 목록·첨부 문서 텍스트), 엑셀(.xlsx: 시트별 행),
+  CSV, 한글(.hwp·.hwpx: pyhwp2md가 없으면 kordoc 명령줄). 텍스트 PDF의 글자 없는 쪽(표지·간지)은
+  OCR 결과가 없으면 '글자 없는 쪽'으로 표시하고 빈쪽_확인용.pdf에 모은다(스캔 PDF는 종전대로 OCR 대기).
   py preprocess.py <사건 폴더> --only S001,S002          일부 자료만 처리
   py preprocess.py <사건 폴더> --status                  자료별 텍스트 상태
   py preprocess.py <사건 폴더> --page S001 130 [--dpi 200]
@@ -59,7 +63,48 @@ PY = sys.executable
 SCAN_CHARS = 30     # 글자 층이 이보다 적은 쪽은 OCR로 읽는다
 RANGE = re.compile(r"\(\s*(\d+)\s*[~\-]\s*(\d+)\s*(?:쪽)?\s*(?:[,，][^)]*)?\)")
 KIND_BY_EXT = {".pdf": "PDF", ".docx": "DOCX", ".hwp": "HWP", ".hwpx": "HWPX",
-               ".jpg": "이미지", ".jpeg": "이미지", ".png": "이미지", ".txt": "텍스트", ".md": "텍스트"}
+               ".jpg": "이미지", ".jpeg": "이미지", ".png": "이미지", ".txt": "텍스트", ".md": "텍스트",
+               # 2026-11-19: 압수물·사건 자료에 흔한 메일·엑셀·CSV(규칙 시험에서 등록하지 못했다)
+               ".eml": "메일", ".xlsx": "엑셀", ".xls": "엑셀", ".csv": "CSV"}
+
+
+def parse_pages(spec: str | None) -> list[int] | None:
+    """'508-509,518-520,773' → [508, 509, 518, 519, 520, 773]. 비어 있으면 None."""
+    if not spec:
+        return None
+    out = []
+    for part in spec.replace(" ", "").split(","):
+        if not part:
+            continue
+        if "-" in part:
+            a, b = part.split("-", 1)
+            out += list(range(int(a), int(b) + 1))
+        else:
+            out.append(int(part))
+    return sorted(set(out))
+
+
+def kordoc_version() -> str:
+    """.mcp.json에 고정한 kordoc 버전(모든 PC가 같은 버전을 쓴다). 못 읽으면 버전 없이 부른다."""
+    try:
+        cfg = json.loads((TOOLS.parent.parent / ".mcp.json").read_text(encoding="utf-8"))
+        for a in cfg["mcpServers"]["kordoc"]["args"]:
+            if str(a).startswith("kordoc@"):
+                return str(a)
+    except Exception:
+        pass
+    return "kordoc"
+
+
+def kordoc_to_text(src: Path, dst: Path) -> None:
+    """kordoc 명령줄(npx)로 HWP·HWPX·XLSX·DOCX를 마크다운 텍스트로 바꾼다."""
+    npx = shutil.which("npx")
+    if not npx:
+        raise RuntimeError("npx(Node.js)가 없어 kordoc을 부를 수 없다. 한글 파일은 PDF로 바꿔 등록해도 된다")
+    r = subprocess.run([npx, "-y", kordoc_version(), str(src), "-o", str(dst)], capture_output=True,
+                       text=True, encoding="utf-8", errors="replace", timeout=600)
+    if r.returncode != 0 or not dst.exists():
+        raise RuntimeError("kordoc 변환 실패: " + (r.stderr or r.stdout)[-300:])
 
 
 # ──────────────────────────────────────────
@@ -124,8 +169,10 @@ def record_start(path: Path, pages: int | None, start: int | None):
     return None
 
 
-def register(case: Path, data: dict, files: list[Path], group: str, start: int | None) -> list[str]:
-    known = {s["path"] for s in data["sources"]}
+def register(case: Path, data: dict, files: list[Path], group: str, start: int | None,
+             pages_spec: str | None = None) -> list[str]:
+    # 같은 원본이라도 등록한 쪽 범위가 다르면 다른 자료로 본다(--pages)
+    known = {(s["path"], s.get("page_select_text") or "") for s in data["sources"]}
     added = []
     for f in files:
         kind = KIND_BY_EXT.get(f.suffix.lower())
@@ -135,18 +182,24 @@ def register(case: Path, data: dict, files: list[Path], group: str, start: int |
             rel = f.resolve().relative_to(case.resolve()).as_posix()
         except ValueError:
             rel = f.resolve().as_posix()
-        if rel in known:
+        if (rel, pages_spec or "") in known:
             continue
         pages = None
         if kind == "PDF":
             with pymupdf.open(str(f)) as d:
                 pages = d.page_count
+        sel = parse_pages(pages_spec)
+        if sel and (kind != "PDF" or sel[-1] > (pages or 0) or sel[0] < 1):
+            sys.exit("--pages 는 PDF의 1~%s쪽 안에서만 지정한다: %s" % (pages or "?", pages_spec))
         sid = "S%03d" % (len(data["sources"]) + 1)
-        data["sources"].append({
-            "id": sid, "title": f.stem, "path": rel, "group": group, "type": kind, "pages": pages,
-            "record_start": record_start(f, pages, start), "text": "_text/" + sid, "status": "대기",
-            "added": datetime.date.today().isoformat()})
-        known.add(rel)
+        e = {"id": sid, "title": f.stem + (" (PDF %s쪽)" % pages_spec if sel else ""), "path": rel,
+             "group": group, "type": kind, "pages": pages,
+             "record_start": record_start(f, pages, start), "text": "_text/" + sid, "status": "대기",
+             "added": datetime.date.today().isoformat()}
+        if sel:  # 큰 원본에서 이 쪽들만 쓴다. 쪽 번호는 원본 PDF 쪽 번호 그대로(--page 대조가 맞게)
+            e["page_select"], e["page_select_text"] = sel, pages_spec
+        data["sources"].append(e)
+        known.add((rel, pages_spec or ""))
         added.append(sid)
     return added
 
@@ -254,15 +307,35 @@ def process_pdf(case: Path, s: dict) -> None:
     pdf, out = src_path(case, s), case / s["text"]
     out.mkdir(parents=True, exist_ok=True)
     scan = []
+    sel = set(s.get("page_select") or [])
     with pymupdf.open(str(pdf)) as d:
         for i, page in enumerate(d, 1):
+            if sel and i not in sel:
+                continue
             t = page.get_text().strip()
             if len(t) >= SCAN_CHARS:
                 (out / ("p%04d.txt" % i)).write_text(t, encoding="utf-8")
             else:
                 scan.append(i)
+    total = len(sel) if sel else (s["pages"] or 1)
     s["ocr_pages"] = len(scan)
-    s["type"] = "스캔PDF" if len(scan) > 0.5 * (s["pages"] or 1) else "텍스트PDF"
+    s["type"] = "스캔PDF" if len(scan) > 0.5 * total else "텍스트PDF"
+    if scan and s["type"] == "텍스트PDF" and not final_md(pdf).exists():
+        # 2026-11-19: 글자 층이 있는 텍스트 PDF의 표지·간지·빈 쪽 때문에 자료 전체가 'OCR 대기'로 남지 않게 한다.
+        # 글자 없는 쪽은 표시만 남기고 원본 그대로 모은 확인용 PDF를 만든다. 그 쪽에 내용이 있는지는 쪽 그림으로 본다.
+        for p in scan:
+            (out / ("p%04d.txt" % p)).write_text(
+                "[글자 없는 쪽: 표지·간지·빈 쪽이거나 그림만 있는 쪽. 내용은 빈쪽_확인용.pdf 또는 --page 로 원본 쪽 그림을 확인]",
+                encoding="utf-8")
+        with pymupdf.open(str(pdf)) as d, pymupdf.open() as rv:
+            for p in scan:
+                rv.insert_pdf(d, from_page=p - 1, to_page=p - 1)
+            rv.save(str(out / "빈쪽_확인용.pdf"))
+        s["blank_pages"] = scan
+        s["blank_review_pdf"] = (Path(s["text"]) / "빈쪽_확인용.pdf").as_posix()
+        print("  글자 층이 없는 %d쪽(%s%s)은 OCR 없이 '글자 없는 쪽'으로 표시했다. 내용이 있는지 빈쪽_확인용.pdf로 확인할 것"
+              % (len(scan), ",".join(map(str, scan[:8])), "…" if len(scan) > 8 else ""), flush=True)
+        scan = []
     if scan:
         print("  글자 층이 없는 %d쪽은 evidence-ocr 결과에서 가져온다" % len(scan), flush=True)
         res = ocr_pages(pdf, scan, out)
@@ -310,7 +383,99 @@ def process_hwp(case: Path, s: dict) -> None:
         subprocess.run(["pyhwp2md", str(src_path(case, s)), "-o", str(out / "all.txt")],
                        capture_output=True, text=True, check=True)
     except FileNotFoundError:
-        raise RuntimeError("pyhwp2md가 없다(pip install pyhwp2md). 한글 파일은 PDF로 바꿔 등록해도 된다")
+        # 2026-11-19: pyhwp2md가 없는 PC는 .mcp.json에 고정한 kordoc 명령줄을 쓴다(HWP 3.0 포함)
+        kordoc_to_text(src_path(case, s), out / "all.txt")
+
+
+def process_xlsx(case: Path, s: dict) -> None:
+    """엑셀: 시트마다 '## 시트: 이름' 머리 아래 행마다 '칸 | 칸 | 칸' 한 줄. 수식은 저장된 값으로 읽는다."""
+    src, out = src_path(case, s), case / s["text"]
+    out.mkdir(parents=True, exist_ok=True)
+    if src.suffix.lower() == ".xls":
+        kordoc_to_text(src, out / "all.txt")  # 옛 형식은 kordoc이 읽지 못하면 실패로 남는다(xlsx로 저장해 등록)
+        return
+    from openpyxl import load_workbook
+    try:
+        wb = load_workbook(str(src), read_only=True, data_only=True)
+    except Exception as e:
+        raise RuntimeError("엑셀을 열 수 없다(암호·DRM 파일일 수 있음): %s" % e)
+    parts = []
+    for ws in wb.worksheets:
+        rows = []
+        for r in ws.iter_rows(values_only=True):
+            cells = ["" if v is None else str(v).strip() for v in r]
+            while cells and not cells[-1]:
+                cells.pop()
+            if any(cells):
+                rows.append(" | ".join(cells))
+        parts.append("## 시트: %s (%d행)\n%s" % (ws.title, len(rows), "\n".join(rows)))
+    wb.close()
+    (out / "all.txt").write_text("\n\n".join(parts), encoding="utf-8")
+
+
+def process_csv(case: Path, s: dict) -> None:
+    import csv
+    src, out = src_path(case, s), case / s["text"]
+    out.mkdir(parents=True, exist_ok=True)
+    raw = src.read_bytes()
+    for enc in ("utf-8-sig", "cp949"):
+        try:
+            text = raw.decode(enc)
+            break
+        except UnicodeDecodeError:
+            continue
+    else:
+        text = raw.decode("utf-8", "replace")
+    rows = [" | ".join(c.strip() for c in r) for r in csv.reader(io.StringIO(text)) if any(c.strip() for c in r)]
+    (out / "all.txt").write_text("\n".join(rows), encoding="utf-8")
+
+
+def process_eml(case: Path, s: dict) -> None:
+    """메일: 머리(보낸 사람·받는 사람·참조·날짜·제목), 본문, 첨부 목록과 첨부 문서의 텍스트."""
+    import tempfile
+    from email import policy
+    from email.parser import BytesParser
+    src, out = src_path(case, s), case / s["text"]
+    out.mkdir(parents=True, exist_ok=True)
+    msg = BytesParser(policy=policy.default).parse(open(src, "rb"))
+    head = ["%s: %s" % (k, msg.get(k, "")) for k in ("From", "To", "Cc", "Date", "Subject") if msg.get(k)]
+    body = msg.get_body(preferencelist=("plain", "html"))
+    btxt = ""
+    if body is not None:
+        btxt = body.get_content()
+        if body.get_content_subtype() == "html":
+            btxt = html.unescape(re.sub(r"<br\s*/?>|</p>|</div>|</tr>", "\n", btxt, flags=re.I))
+            btxt = re.sub(r"<[^>]+>", "", btxt)
+        btxt = re.sub(r"\n{3,}", "\n\n", btxt).strip()
+    parts = ["## 메일 머리\n" + "\n".join(head), "## 본문\n" + btxt]
+    atts = list(msg.iter_attachments())
+    if atts:
+        parts.append("## 첨부 목록\n" + "\n".join("- %s (%d바이트)" % (a.get_filename() or "(이름 없음)",
+                                                                   len(a.get_payload(decode=True) or b"")) for a in atts))
+    with tempfile.TemporaryDirectory() as tmp:
+        for i, a in enumerate(atts, 1):
+            name = a.get_filename() or ("첨부%d" % i)
+            ext = Path(name).suffix.lower()
+            data = a.get_payload(decode=True) or b""
+            f = Path(tmp) / ("a%d%s" % (i, ext))
+            f.write_bytes(data)
+            try:
+                if ext == ".pdf":
+                    with pymupdf.open(str(f)) as d:
+                        t = "\n".join(pg.get_text().strip() for pg in d)
+                    if len(t.strip()) < SCAN_CHARS:
+                        t = "[글자 층이 없는 PDF 첨부: 텍스트가 필요하면 첨부를 꺼내 따로 등록해 OCR]"
+                elif ext in (".hwp", ".hwpx", ".docx", ".xlsx"):
+                    kordoc_to_text(f, Path(tmp) / ("a%d.md" % i))
+                    t = (Path(tmp) / ("a%d.md" % i)).read_text(encoding="utf-8", errors="replace")
+                elif ext in (".txt", ".csv"):
+                    t = data.decode("utf-8", "replace")
+                else:
+                    continue
+            except Exception as e:
+                t = "[첨부 텍스트 추출 실패: %s]" % str(e)[:200]
+            parts.append("## 첨부 %d: %s\n%s" % (i, name, t.strip()))
+    (out / "all.txt").write_text("\n\n".join(parts), encoding="utf-8")
 
 
 def process_text(case: Path, s: dict) -> None:
@@ -320,7 +485,8 @@ def process_text(case: Path, s: dict) -> None:
 
 
 HANDLERS = {"PDF": process_pdf, "스캔PDF": process_pdf, "텍스트PDF": process_pdf, "DOCX": process_docx,
-            "HWP": process_hwp, "HWPX": process_hwp, "이미지": process_image, "텍스트": process_text}
+            "HWP": process_hwp, "HWPX": process_hwp, "이미지": process_image, "텍스트": process_text,
+            "메일": process_eml, "엑셀": process_xlsx, "CSV": process_csv}
 
 
 def process(case: Path, data: dict, only: set[str] | None) -> None:
@@ -361,6 +527,10 @@ def show_status(data: dict) -> None:
             extra += "  읽기 실패 %d쪽(%s%s)" % (len(u), ",".join(map(str, u[:8])), "…" if len(u) > 8 else "")
         if s.get("review_pdf"):
             extra += "  표 %d·사진 %d쪽 → %s" % (s.get("table_pages", 0), s.get("photo_pages", 0), s["review_pdf"])
+        if s.get("blank_pages"):
+            extra += "  글자 없는 쪽 %d → %s" % (len(s["blank_pages"]), s.get("blank_review_pdf", ""))
+        if s.get("page_select"):
+            extra += "  등록 쪽 %d개(%s)" % (len(s["page_select"]), s.get("page_select_text", ""))
         print("%s  %-4s  %-6s %5s쪽  %s  %s%s" % (s["id"], s["status"], s["type"], s.get("pages") or "-",
                                              s["group"], s["title"], extra))
         if s.get("error"):
@@ -436,6 +606,7 @@ def main():
     ap.add_argument("--import", dest="imp", help="다른 자료 폴더(sources.json이 있는 곳)에서 완료된 텍스트를 가져온다")
     ap.add_argument("--group", default="증거", help="자료 묶음(우리측·상대방·증거·참고자료 등)")
     ap.add_argument("--start", type=int, help="기록 시작 쪽(파일 하나를 --add 할 때)")
+    ap.add_argument("--pages", help="PDF 하나를 --add 할 때 이 쪽들만 등록(예: 508-509,518-520,773). 쪽 번호는 원본 PDF 쪽")
     ap.add_argument("--only", help="이 자료 ID만 처리(쉼표 구분, 완료된 것도 다시 만든다)")
     ap.add_argument("--status", action="store_true")
     ap.add_argument("--page", nargs=2, metavar=("ID", "PDF쪽"))
@@ -468,9 +639,9 @@ def main():
     if a.add:
         p = Path(a.add)
         files = sorted([f for f in p.rglob("*") if f.suffix.lower() == ".pdf"], key=natural_key) if p.is_dir() else [p]
-        if p.is_dir() and a.start is not None:
-            sys.exit("--start 는 파일 하나를 등록할 때만 쓴다")
-        added = register(case, data, files, a.group, a.start)
+        if p.is_dir() and (a.start is not None or a.pages):
+            sys.exit("--start·--pages 는 파일 하나를 등록할 때만 쓴다")
+        added = register(case, data, files, a.group, a.start, a.pages)
     else:
         inp = case / "input"
         added = []

@@ -19,7 +19,9 @@
 
 명령
   hook-session        SessionStart 훅. 동기화 후, 적용 드라이브면 규칙 전문을 맥락에 넣고, 미정 드라이브면 적용 여부를 묻게 한다.
-  hook-posttool       PostToolUse 훅. Write·Edit로 적용 드라이브의 CLAUDE.md를 고치면 곧바로 다른 적용 드라이브에 반영한다.
+  hook-posttool       (2026-11-19 훅 등록 해제, 명령만 남김) Write·Edit로 적용 드라이브의 CLAUDE.md를 고치면 곧바로
+                      다른 적용 드라이브에 반영한다. hook-session이 세션 시작·재개·압축 때마다 동기화하고 동기화된 전문을
+                      맥락에 넣으므로 수정 직후 반영은 필요하지 않다(사본은 그 드라이브의 다음 세션에서만 읽힌다).
   set <드라이브> on|off|ask
   adopt <드라이브>    충돌 때 그 드라이브 사본을 기준으로 맞춘다.
   sync | status | active <경로>
@@ -162,6 +164,28 @@ def stdin_json():
             return {}
 
 
+def expand_imports(text, depth=0):
+    """규칙 전문을 맥락에 다시 넣을 때 `@절대경로` 한 줄 불러오기를 그 파일 내용으로 펼친다(2026-11-18).
+    공통 규칙 파일은 문체 규칙 원본(저장소 ${CLAUDE_PLUGIN_ROOT}/rules/wording.md)을 불러오기만 하므로, 펼치지 않으면
+    압축 직후 다시 넣는 규칙에 문체 규칙이 빠진다. 상대 경로·없는 파일·3단계 넘는 중첩은 그대로 둔다."""
+    out = []
+    for line in text.splitlines():
+        m = re.match(r'^@(\S+)\s*$', line)
+        if m and depth < 3:
+            path = m.group(1).replace('/', os.sep)
+            if os.path.isabs(path) and os.path.isfile(path):
+                try:
+                    with open(path, encoding='utf-8') as f:
+                        sub = f.read()
+                    out.append(f'[불러온 파일: {path}]')
+                    out.append(expand_imports(sub, depth + 1))
+                    continue
+                except Exception as e:
+                    log(f'불러오기 실패 {path}: {e}')
+        out.append(line)
+    return '\n'.join(out)
+
+
 def emit(event, ctx, sysmsg=None):
     out = {'hookSpecificOutput': {'hookEventName': event, 'additionalContext': ctx}}
     if sysmsg:
@@ -179,6 +203,17 @@ def hook_session():
     except Exception as e:
         log(f'세션 시작 동기화 오류: {e}')
         base, upd, conf = None, [], []
+    # 출력 문체(fluent-korean) 끝의 「법률 문체 규칙」 절을 rules.py에서 다시 만든다(2026-11-19 사용자 지시:
+    # 답변이 처음부터 규칙을 지킨 문체로 나오게 하고, 모든 드라이브에 적용). 출력 문체는 세션을 시작할 때
+    # 읽히므로 rules.py를 변경하면 그다음 세션부터 반영된다. 실패해도 세션 시작을 막지 않는다.
+    try:
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'stylecheck'))
+        import sync_output_style
+        changed = sync_output_style.sync()
+        if changed:
+            log('출력 문체 갱신: ' + ', '.join(changed))
+    except Exception as e:
+        log(f'출력 문체 갱신 오류: {e}')
     if not d:
         return
     parts, sysmsg = [], []
@@ -192,8 +227,10 @@ def hook_session():
         rules = read(rpath(d)) or base
         if rules:
             parts.append(f'[공통 규칙 {rpath(d)} 다시 읽기: {src}]\n'
-                         '문서 저장 전과 답변 전에 아래 규칙을 지키고, Stop 훅(stylecheck\\stop_hook.py)이 답변과 새 hwpx를 자동 검사한다.\n\n'
-                         + rules.decode('utf-8', 'replace'))
+                         '문서 저장 전과 답변 전에 아래 규칙을 지킨다. 만든 파일은 전달(SendUserFile·Artifact) 직전에 '
+                         'stylecheck\\deliver_hook.py가 검사하고, 답변은 끝난 뒤 stylecheck\\stop_hook.py가 검사해 '
+                         '_config\\문체검사_기록에 기록만 한다.\n\n'
+                         + expand_imports(rules.decode('utf-8', 'replace')))
     elif st != 'off' and src in ('startup', 'clear'):
         ons = ', '.join(x for x, s in sorted(c['drives'].items()) if s == 'on') or '없음'
         if base is not None:
@@ -259,7 +296,7 @@ def cmd_set(d, state):
                 print(f'{d} 공통 규칙 적용: 이 PC에 다른 적용 드라이브가 없어 {rpath(d)}를 이 PC의 기준 규칙 파일로 삼았습니다.')
                 print('----- 규칙 전문(이 세션에 바로 적용) -----')
                 sys.stdout.flush()
-                print(cur.decode('utf-8', 'replace'))
+                print(expand_imports(cur.decode('utf-8', 'replace')))
             else:
                 save(c)
                 log(f'{d} 적용(on), 기준 파일 없음')
@@ -276,7 +313,7 @@ def cmd_set(d, state):
         print(f'{d} 공통 규칙 적용: {rpath(d)}에 사본을 두었고, 앞으로 다른 적용 드라이브와 자동 동기화합니다.')
         print('----- 규칙 전문(이 세션에 바로 적용) -----')
         sys.stdout.flush()
-        print(base.decode('utf-8', 'replace'))
+        print(expand_imports(base.decode('utf-8', 'replace')))
     elif state == 'off':
         c['drives'][d] = 'off'
         save(c)

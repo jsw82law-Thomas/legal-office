@@ -5,7 +5,7 @@ description: "고소장·고소대리의견서(고소인 측)를 게이트 0~11 
 
 # 고소장 작성 스킬 (게이트 기반 단일 메인)
 
-공통 단계는 `${CLAUDE_PLUGIN_ROOT}/skills/_common/writing_steps.md`를 Read해 그대로 따른다. 이 파일에는 고소장·고소대리의견서에서 **다른 점만** 적는다. 규칙 본문은 `${CLAUDE_PLUGIN_ROOT}/rules/writing.md`·`${CLAUDE_PLUGIN_ROOT}/rules/strategy.md`·`${CLAUDE_PLUGIN_ROOT}/rules/criminal_complaint.md`(**고소장 특수 규칙** — 피고소인 호칭, 관할 결정 절차. 반드시 Read).
+공통 단계는 `${CLAUDE_PLUGIN_ROOT}/skills/_common/writing_steps.md`를 Read해 그대로 따른다. 이 파일에는 고소장·고소대리의견서에서 **다른 점만** 기재한다. 규칙 본문은 `${CLAUDE_PLUGIN_ROOT}/rules/writing.md`·`${CLAUDE_PLUGIN_ROOT}/rules/writing_rules.md`·`${CLAUDE_PLUGIN_ROOT}/rules/strategy.md`·`${CLAUDE_PLUGIN_ROOT}/rules/criminal_complaint.md`(**고소장 특수 규칙** — 피고소인 호칭, 관할 결정 절차. 반드시 Read).
 
 ## 이 스킬과 다른 서면 스킬의 차이
 
@@ -19,7 +19,7 @@ description: "고소장·고소대리의견서(고소인 측)를 게이트 0~11 
 
 ## 실행 순서 추가 단계
 
-공통 순서에 **Step 0.5 관할 수사기관 확정**이 들어간다. Step 2의 산출은 `00_charges.md`, Step 4는 결합형만 `02_prior_disposition.md`.
+공통 순서에 **Step 0.5 관할 수사기관 확정**이 추가된다. Step 2의 산출은 `00_charges.md`, Step 4는 결합형만 `02_prior_disposition.md`.
 
 ## Step 0: 특수 관점
 
@@ -40,7 +40,7 @@ strategy.md §1 쟁점 전략표에 **죄목별 구성요건 쟁점**이 식별�
 
 ## Step 2: 게이트 1 — 죄목·핵심 구성요건 선언서
 
-**산출**: `workspace/00_charges.md`. strategy.md §1 쟁점 전략표의 분쟁 구조를 고소 죄목 구조에 반영하고, §1·§2에서 죄목별 우리 측 무기·상대방 무기·증거 공백을 파악한다.
+**산출**: `workspace/00_charges.md`. strategy.md §1 쟁점 전략표의 분쟁 구조를 고소 죄목 구조에 반영하고, §1·§2에서 죄목별 우리 측 무기·상대방 무기·부족한 증거를 파악한다.
 
 ```markdown
 # 고소 죄목 선언서 — {사건명}
@@ -171,7 +171,7 @@ strategy.md §1 쟁점 전략표에 **죄목별 구성요건 쟁점**이 식별�
 - [x] 자간 벌림 표제("고  소  장"), 담당변호사 세로 서명란
 ```
 
-저장: `output/고소장_[YYYY-MM-DD].md`, 결합형은 `output/고소장_및_고소대리의견서_[YYYY-MM-DD].md`. 완료 보고에 유형(단독/결합형)·죄목·승부죄·관할·삭제율을 적는다.
+저장: `output/고소장_[YYYY-MM-DD].md`, 결합형은 `output/고소장_및_고소대리의견서_[YYYY-MM-DD].md`. 완료 보고에 유형(단독/결합형)·죄목·승부죄·관할·삭제율을 기재한다.
 
 ## 핵심 규칙 요약
 
@@ -182,4 +182,4 @@ strategy.md §1 쟁점 전략표에 **죄목별 구성요건 쟁점**이 식별�
 5. 상대방 호칭은 "피고소인" 통일(조사 정확성 포함).
 6. 죄목별 구성요건 포섭 — 모든 승부죄에 대해 증거→논리→구성요건 충족 3단 고리.
 7. 즉시 갱신 원칙: strategy.md 즉시 갱신.
-8. `${CLAUDE_PLUGIN_ROOT}/rules/writing.md`·`${CLAUDE_PLUGIN_ROOT}/rules/strategy.md`·`${CLAUDE_PLUGIN_ROOT}/rules/criminal_complaint.md` 전수 준수. 자료 확인 원칙(상세화) 적용.
+8. `${CLAUDE_PLUGIN_ROOT}/rules/writing.md`·`${CLAUDE_PLUGIN_ROOT}/rules/writing_rules.md`·`${CLAUDE_PLUGIN_ROOT}/rules/strategy.md`·`${CLAUDE_PLUGIN_ROOT}/rules/criminal_complaint.md` 전수 준수. 자료 확인 원칙(상세화) 적용.

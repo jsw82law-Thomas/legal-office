@@ -24,11 +24,9 @@ NLM 질의 강제 게이트 (2026-09-24 사용자 지시, 재발 방지).
          아래 write 와 같은 조건을 본다.
   write  (PreToolUse: Write|Edit|MultiEdit)
          ① 라이브러리 직접 호출 코드를 파일로 쓰는 것을 막는다(_system/notebooklm-mcp 제외).
-         ② NLM 연결 사건(notebook.json 있음)의 workspace/03_outline*, workspace/04*,
-            output/ 에 쓰기 전에 다음을 확인한다.
-            - workspace/01_evidence_audit.md 가 있고 표 데이터 행 수가 source_count 이상
-            - workspace/_nlm_query_log.jsonl 에 source_ids를 지정한 nlm_ask 질의로
-              확인한 서로 다른 소스 수가 source_count 이상
+         ② sources.json 사건의 workspace/03_outline*, workspace/04*, output/ 에 쓰기 전에
+            모든 자료의 텍스트가 '완료'이고 증거 전수 점검표 행 수가 자료 수 이상인지 확인한다.
+            notebook.json만 있는 옛 NLM 연결 사건은 sources.json으로 옮기기 전에는 막는다(2026-11-19).
   source (PreToolUse: mcp__notebooklm__nlm_get_source_page_image|nlm_get_source_text|nlm_find_in_source)
          원문 열람 도구(쪽 이미지·전문·발췌)는 같은 소스를 먼저 nlm_ask 계열로 질의한
          기록이 있을 때만 허용한다. 원문은 질의 답을 검증하는 데 쓰고, 질의를 대신하지 않는다
@@ -168,6 +166,10 @@ def verdict(case_dir):
     nb = notebook(case_dir)
     if not nb:
         return True, ""
+    # 2026-11-19: 옛 NLM 연결 사건(notebook.json만)은 서면을 쓰기 전에 sources.json으로 옮긴다
+    # (${CLAUDE_PLUGIN_ROOT}/rules/structure.md '옛 NLM 연결 사건'). 아래 옛 질의 조건은 쓰지 않는다. NotebookLM은 사용자가
+    # 지시할 때만 쓰는데, 옛 조건은 NLM 질의를 요구해 규칙끼리 어긋났다(규칙 시험 2026-11-18).
+    return False, "옛 NLM 연결 사건이다(sources.json 없음, notebook.json만 있음)"
     need = int(nb.get("source_count") or 0)
     why = []
     rows = audit_rows(case_dir)
@@ -200,6 +202,10 @@ def gate_msg(why, case_dir=None):
                 "(--status 로 상태 확인), ② 자료마다 텍스트를 읽어 workspace/" + AUDIT + " 표(| 파일명 | 자료 유형 | "
                 "이 서면 용도 | 미사용이면 사유 | 수치 요약 |, ${CLAUDE_PLUGIN_ROOT}/rules/writing.md 게이트 2)를 자료 수만큼 채운 뒤 진행한다. "
                 "상태 확인: `py " + SELF + " check --case <사건 폴더>`.")
+    if case_dir and notebook(case_dir):
+        return ("[자료 확인 게이트] " + why + ". 개요·서면을 쓰기 전에 원본을 sources.json에 등록해 기본형으로 옮긴다"
+                "(${CLAUDE_PLUGIN_ROOT}/rules/structure.md '옛 NLM 연결 사건'). `py " + self_path("preprocess.py") + " <사건 폴더> --add <파일|폴더>`로 "
+                "이번 문서에 필요한 자료부터 등록할 수 있고, 등록하지 않은 자료의 범위는 workspace/" + AUDIT + " 머리에 기재한다.")
     return ("[NLM 질의 게이트] NLM 연결 사건의 개요·서면을 쓰기 전에 노트북 질의를 먼저 해야 한다. " + why +
             ". ${CLAUDE_PLUGIN_ROOT}/rules/writing.md 전제 원칙에 따라 ① 소스마다 source_ids를 지정해 nlm_ask 로 내용을 확인하고"
             "(반복 상세화), ② 그 결과로 workspace/" + AUDIT + " 표(| 파일명 | 자료 유형 | 이 서면 용도 | 미사용이면 사유 | 수치 요약 |)를 "

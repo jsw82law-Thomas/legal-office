@@ -5,7 +5,7 @@ description: "민사 준비서면을 게이트 0~11을 거쳐 메인이 단일 �
 
 # 준비서면 작성 스킬 (게이트 기반 단일 메인)
 
-공통 단계(게이트 0~11의 실행 순서·산출 파일·체크포인트)는 `${CLAUDE_PLUGIN_ROOT}/skills/_common/writing_steps.md`를 Read해 그대로 따른다. 이 파일에는 민사 준비서면에서 **다른 점만** 적는다. 규칙 본문은 `${CLAUDE_PLUGIN_ROOT}/rules/writing.md`·`${CLAUDE_PLUGIN_ROOT}/rules/strategy.md`.
+공통 단계(게이트 0~11의 실행 순서·산출 파일·체크포인트)는 `${CLAUDE_PLUGIN_ROOT}/skills/_common/writing_steps.md`를 Read해 그대로 따른다. 이 파일에는 민사 준비서면에서 **다른 점만** 기재한다. 규칙 본문은 `${CLAUDE_PLUGIN_ROOT}/rules/writing.md`·`${CLAUDE_PLUGIN_ROOT}/rules/writing_rules.md`·`${CLAUDE_PLUGIN_ROOT}/rules/strategy.md`.
 
 ## Step 0: 필요 자료
 
@@ -135,7 +135,7 @@ description: "민사 준비서면을 게이트 0~11을 거쳐 메인이 단일 �
 ## Step 10: 저장·완료 보고
 
 - 저장: `output/준비서면_[YYYY-MM-DD].md`
-- 완료 보고에 적을 것: 승부처(분량 %), 삭제율.
+- 완료 보고에 기재할 것: 승부처(분량 %), 삭제율.
 
 ## 핵심 규칙 요약
 
@@ -143,5 +143,5 @@ description: "민사 준비서면을 게이트 0~11을 거쳐 메인이 단일 �
 2. 온디맨드 프로브만 허용(리턴 1,000자 이내).
 3. 게이트 0~11 전수 통과 전 저장 불가.
 4. 승부처 선언·아웃라인 사용자 체크포인트 필수.
-5. 즉시 갱신 원칙: 작성 중 새 무기·공백 발견 시 strategy.md 즉시 갱신.
-6. `${CLAUDE_PLUGIN_ROOT}/rules/writing.md`·`${CLAUDE_PLUGIN_ROOT}/rules/strategy.md` 전수 준수. 자료 확인 원칙(상세화) 적용.
+5. 즉시 갱신 원칙: 작성 중 새 무기·부족한 증거 발견 시 strategy.md 즉시 갱신.
+6. `${CLAUDE_PLUGIN_ROOT}/rules/writing.md`·`${CLAUDE_PLUGIN_ROOT}/rules/writing_rules.md`·`${CLAUDE_PLUGIN_ROOT}/rules/strategy.md` 전수 준수. 자료 확인 원칙(상세화) 적용.

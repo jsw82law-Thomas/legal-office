@@ -1,7 +1,9 @@
 # -*- coding: utf-8 -*-
-"""hwpx 문서 문체 규칙 검사. 사용: python -I stylecheck.py 파일.hwpx [...]
-위반 0건이면 종료 코드 0, 있으면 1."""
-import os, re, sys, zipfile
+"""문서 문체 규칙 검사. 사용: python -I stylecheck.py 파일.hwpx|파일.md|파일.txt|파일.html [...]
+hwpx는 본문 문단을, md·txt는 파일 전문을, html은 태그·스크립트·코드를 제외한 글자를 rules.check_text로 검사한다
+(md 원고 검사는 2026-11-19 추가: 규칙 시험에서 md 원고를 넣자 zip 오류로 끝났다. html은 같은 날 파일 전달 전
+검사 훅 deliver_hook.py를 만들면서 추가). 위반 0건이면 종료 코드 0, 있으면 1, 처리할 수 없는 형식이면 2."""
+import html, os, re, sys, zipfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from rules import check_text
 
@@ -25,12 +27,38 @@ def check_hwpx(path):
             hits.append((name, ctx))
     return hits
 
+SUPPORTED = ('.hwpx', '.md', '.txt', '.html', '.htm')
+
+def html_text(path):
+    s = open(path, encoding='utf-8', errors='replace').read()
+    s = re.sub(r'<!--.*?-->', ' ', s, flags=re.S)
+    s = re.sub(r'<(script|style|code|pre)\b.*?</\1\s*>', ' ', s, flags=re.S | re.I)
+    s = re.sub(r'<br\s*/?>|</(?:p|div|li|tr|td|th|h\d|title)\s*>', '\n', s, flags=re.I)
+    s = re.sub(r'<[^>]+>', ' ', s)
+    return html.unescape(s)
+
+def check_file(path):
+    """형식에 맞게 검사해 [(규칙, 문맥)]을 돌려준다. 처리할 수 없는 형식이면 None."""
+    ext = os.path.splitext(path)[1].lower()
+    if ext == '.hwpx':
+        return check_hwpx(os.path.abspath(path))
+    if ext in ('.md', '.txt'):
+        return check_text(open(path, encoding='utf-8', errors='replace').read())
+    if ext in ('.html', '.htm'):
+        return check_text(html_text(path))
+    return None
+
 if __name__ == '__main__':
     sys.stdout.reconfigure(encoding='utf-8')
     total = 0
+    bad = False
     for f in sys.argv[1:]:
-        h = check_hwpx(os.path.abspath(f))
+        h = check_file(f)
+        if h is None:
+            print(f'== {f}: 처리할 수 없는 형식이다(hwpx·md·txt·html만). hwp는 한글에서 hwpx로 저장한 뒤 검사한다.')
+            bad = True
+            continue
         total += len(h)
         print(f'== {f}: {len(h)}건')
         for name, ctx in h: print(f'  [{name}] …{ctx}…')
-    sys.exit(1 if total else 0)
+    sys.exit(1 if total else (2 if bad else 0))

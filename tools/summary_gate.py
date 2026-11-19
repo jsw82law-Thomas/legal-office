@@ -49,7 +49,10 @@ CHECK_FILE = "04c_summary_match.md"
 HEADER = "| 요지 항목 |"
 NONE_MARK = "대조 항목 없음"
 HASH_MARK = "<!-- 검증 원고 해시:"
-SUMMARY_HEAD = re.compile(r"(?m)^#{1,2}\s*(?:\d+\.\s*)?[^\n]*(요지|개요|결론 요약)")
+# 2026-11-19: 서면 스킬 원고(「## 1. 검토 범위와 결론」처럼 첫 절에 결론을 먼저 쓰는 양식)도 요지 절로 본다.
+# 규칙 시험(2026-11-18)에서 이 제목을 인식하지 못해 요지 대조 훅이 원고를 대상에서 놓쳤다.
+SUMMARY_HEAD = re.compile(r"(?m)^#{1,2}\s*(?:(?:\d+\.\s*)?[^\n]*(요지|개요|결론 요약|검토 결과)|1\.\s*[^\n]*결론)")
+SUMMARY_TITLE = re.compile(r"요지|개요|결론 요약|검토 결과")
 
 SELF = self_path("summary_gate.py")
 
@@ -127,19 +130,19 @@ def parse_blocks(md):
         s = ln.strip()
         if not s or s.startswith(">") or s.startswith("@") or s.startswith("<!--"):
             continue
-        m1 = re.match(r"^#\s+(\d+)\.\s*(.*)$", s)
-        m2 = re.match(r"^##\s+(\d+)\)\s*(.*)$", s)
+        m1 = re.match(r"^#{1,2}\s+(\d+)\.\s*(.*)$", s)
+        m2 = re.match(r"^#{2,3}\s+(\d+\)|[가-힣]\.)\s*(.*)$", s)
         if m1:
             close_sec()
             top, top_title, sub, sub_title = m1.group(1), m1.group(2), "", ""
-            in_summary = bool(re.search(r"요지|개요|결론 요약", top_title))
+            in_summary = bool(SUMMARY_TITLE.search(top_title)) or (top == "1" and "결론" in top_title)
             cur_block, in_concl = None, False
             if not in_summary:
                 cur_sec = [top + ".", top_title, ""]
             continue
         if m2:
             close_sec()
-            sub, sub_title = m2.group(1), m2.group(2)
+            sub, sub_title = m2.group(1).rstrip(").").strip(), m2.group(2)
             cur_sec = ["%s. %s)" % (top, sub), sub_title, ""]
             in_concl = False
             continue
@@ -151,6 +154,9 @@ def parse_blocks(md):
                 summary.append(cur_block)
             elif cur_block is not None:
                 cur_block[1] += "\n" + body
+            else:  # ❍ 없이 문단으로 쓴 요지(서면 스킬 원고, 2026-11-19)
+                cur_block = ["요지", body]
+                summary.append(cur_block)
             continue
         if cur_sec is None:
             continue

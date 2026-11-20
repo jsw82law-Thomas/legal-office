@@ -2,7 +2,7 @@
 
 법원 제출용 서면(준비서면·변론요지서·고소장·법률검토의견서·증인신문사항)을
 게이트 기반 프로세스로 작성하는 Claude Code 플러그인.
-사실관계·증거는 NotebookLM에서 조회하고, 전략은 사건별 `strategy.md`로 관리한다.
+사실관계·증거는 사건 폴더의 원본 자료를 직접 읽어 확인하고(자료 목록 `sources.json`과 쪽별 텍스트), 전략은 사건별 `strategy.md`로 관리한다. NotebookLM은 사용자가 지시할 때만 보조로 쓴다.
 
 처음 쓰는 분은 `서면작성_길잡이.html`을 브라우저로 열어 보세요. 사용 전 준비, 서면이 완성되는 순서, Claude가 묻는 것, 저장이 막힐 때의 대처를 쉽게 풀어 썼고 질문 찾기 창이 있습니다.
 
@@ -13,7 +13,7 @@
 | 스킬 | 설치점검, 사건생성, 사건정리, 사건요약, 양식저장, 서면검토, 판례검색, 준비서면작성, 형사변론작성, 고소장작성, 법률검토작성, 증인신문작성, notebooklm, court-draft(참조), _common(참조) |
 | 규칙 | rules/ — 게이트 11개(writing), 전략서(strategy), 공방 기록(record), 검색(search), 착안(angles), 고소장(criminal_complaint), 구조(structure), 스킬(skills), 스킬 목록(skill_list), hwpx |
 | MCP 서버 | korean-law(법제처 API), kordoc(한국 문서), playwright(판례 2차 검색), notebooklm(플러그인 내장 서버) |
-| 훅 | Stop(작업 완료 토스트 알림), SessionStart(output style 확인·MCP 새 버전 알림), UserPromptSubmit·PreToolUse·PostToolUse(문체·원본 대조·자료 확인·요지 대조·논리 점검 게이트. `tools/gates.py`가 다섯을 한 번에 돌린다) |
+| 훅 | Stop(답변 끝 문체 검사, 걸린 표현을 기록만 함), SessionStart(output style 확인·MCP 새 버전 알림·드라이브별 공통 규칙 동기화), UserPromptSubmit·PreToolUse(문체·원본 대조·자료 확인·요지 대조·논리 점검 게이트. `tools/gates.py`가 다섯을 한 번에 돌리고, 셸 명령으로 사건 output에 쓰는 것도 막는다), PreToolUse(파일 전달 전 문체 검사), PostToolUse(NotebookLM 질의 기록) |
 | 템플릿 | templates/CLAUDE.project.md — 작업 폴더용 프로젝트 지침 (설치점검 스킬이 생성) |
 
 ## 설치 (동료용)

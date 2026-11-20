@@ -77,7 +77,7 @@ cd /d C:\legal-work && claude
 
 ## 5-1. 문체 체계 켜기 (2026-09-18 추가)
 
-플러그인에는 한국어 문체 체계가 들어 있다. 세 부분이고, 첫째는 설정 한 줄, 나머지는 CMD 명령이다.
+플러그인에는 한국어 문체 체계가 포함되어 있다. 세 가지로 구성되며, 첫째는 설정 한 줄, 나머지는 CMD 명령이다.
 
 **① output style 켜기 (필수, PC마다 1회)** — Claude가 쓰는 모든 한국어 문장에 fluent-korean 규칙을 붙인다.
 `%USERPROFILE%\.claude\settings.json`을 열어 `"outputStyle": "legal-office:fluent-korean"` 한 줄을 넣는다(없으면 파일 맨 위 `{` 다음 줄에). 세션을 새로 열면 첫 답변에서 "이 세션에 fluent-korean output style을 적용할까요?"라고 묻는다.
@@ -90,9 +90,9 @@ cd /d C:\legal-work && claude
 
 **③ 법률문서 문체 측정 meka-gwak (선택, 몇 분 걸림)** — 문서 작성 때 "법률문서"를 고르면 판결문 예문과 형태소 분포로 문체를 잰다. CMD에서 작업 폴더로 이동한 뒤 한 줄씩:
 `git clone --depth 1 https://github.com/EESIZ/meka_gwak.git %USERPROFILE%\.claude\skills\meka-gwak`
-`py -m venv .meka-venv && .meka-venv\Scripts\python.exe -m pip install -r %USERPROFILE%\.claude\skills\meka-gwakequirements.txt`
+`py -m venv .meka-venv && .meka-venv\Scripts\python.exe -m pip install -r %USERPROFILE%\.claude\skills\meka-gwak\requirements.txt`
 
-②·③을 건너뛰면 그 기능만 빠지고 나머지는 그대로 돈다.
+②·③을 건너뛰면 그 기능만 제외되고 나머지는 그대로 동작한다.
 
 **동작 확인**: 세션을 새로 열어 "준비서면 써 줘"라고 하면 선택 창이 뜨고 ① 학습 시킬 양식 유무 ② 문체 유형(일반/법률문서)을 묻는다. 답하기 전에는 `cases\*\workspace`·`output`에 파일을 쓰지 못한다.
 
@@ -101,7 +101,7 @@ cd /d C:\legal-work && claude
 코난수첩은 PC의 문서(한글·PDF·워드·엑셀 등)를 미리 색인해 두는 검색 앱이다. 설치해 두면 Claude가 기록 파일을 매번 열어 읽지 않고, 플러그인의 `konan` MCP로 색인에서 바로 찾는다(본문 검색·본문 읽기·파일명 검색·색인 상태, 모두 읽기 전용).
 
 1. 관리자가 가져온 설치본을 실행해 설치한다(4.1.0 이상).
-2. 코난수첩을 열어 감시 폴더에 작업 폴더(`C:\legal-work`)를 넣고 색인이 끝날 때까지 둔다. 스캔본은 상태 표시줄의 "읽지 못한 파일"에서 OCR 인덱싱으로 읽힌다. 새 파일·바뀐 파일은 코난수첩이 켜져 있을 때만 색인에 들어간다.
+2. 코난수첩을 열어 감시 폴더에 작업 폴더(`C:\legal-work`)를 넣고 색인이 끝날 때까지 둔다. 스캔본은 상태 표시줄의 "읽지 못한 파일"에서 OCR 인덱싱으로 읽힌다. 새 파일·변경된 파일은 코난수첩이 켜져 있을 때만 색인에 포함된다.
 3. Claude Code를 완전히 종료했다가 다시 연다. 처음 검색할 때 도구 사용 허락을 물으면 다시 묻지 않도록 허용한다.
 
 설치하지 않으면 `konan` 서버만 연결 실패로 표시되고 나머지 기능은 그대로 돈다.
@@ -113,7 +113,8 @@ cd /d C:\legal-work && claude
 - **처음 묻기**: 공통 규칙 적용 여부를 정하지 않은 드라이브(C·D·E 등)에서 새 세션을 열면, Claude가 첫 요청을 처리하기 전에 세 가지 가운데 고르게 한다. ① 적용 ② 이번 세션만 적용 안 함(다음 세션에 다시 물음) ③ 이 드라이브는 앞으로도 적용 안 함
 - **기준 규칙 파일**: 규칙 내용은 배포하지 않는다. 처음 적용하는 드라이브 최상위에 있는 `CLAUDE.md`가 그 PC의 기준이 된다. 그 뒤 적용하는 드라이브에는 이 내용이 복사된다. 처음 적용한 드라이브에 `CLAUDE.md`가 없으면, 그 파일을 만든 뒤부터 기준이 된다.
 - **자동 동기화**: 적용한 드라이브끼리는 `CLAUDE.md`를 같은 내용으로 유지한다. Claude가 수정한 내용은 곧바로, 직접 수정한 내용은 다음 세션을 시작할 때 다른 드라이브에 반영된다. 두 드라이브의 사본이 서로 다르게 수정되어 있으면 덮어쓰지 않고 멈춘 뒤 어느 쪽을 기준으로 할지 묻는다. 덮어쓴 사본은 `%USERPROFILE%\.claude\rules_sync\backup`에 남는다.
-- **답변 끝 문체 검사**: 적용한 드라이브에서는 답변이 끝날 때마다 금지 표현을 검사하고, 위반이 있으면 Claude가 답변을 정정한다.
+- **답변 끝 문체 검사**: 적용한 드라이브에서는 답변이 끝날 때마다 금지 표현을 검사해 걸린 표현을 `%USERPROFILE%\.claude\rules_sync\stylecheck_state\문체검사_기록.md`에 기록만 한다. 정정 답변을 다시 출력하지 않는다(2026-11-19 변경). 답변은 출력 문체(fluent-korean)의 법률 문체 규칙으로 처음부터 규칙을 지켜 쓴다.
+- **파일 전달 전 문체 검사**: Claude가 만든 파일을 전달하거나 게시하기 직전에 금지 표현을 검사하고, 위반이 있으면 파일을 정정한 뒤 전달한다.
 - **상태 확인·변경**(CMD): `py "%플러그인 폴더%\tools\rules_sync.py" status`, `set D: on`·`set D: off`·`set D: ask`. 플러그인 폴더를 모르면 Claude에게 "공통 규칙 적용 상태 보여줘"라고 하면 된다.
 
 ## 6. 첫 사건 만들기
@@ -130,7 +131,7 @@ cd /d C:\legal-work && claude
 
 ## 이후 업데이트를 받는 법 (동료가)
 
-관리자가 플러그인을 고쳐서 push하면, 동료는 Claude Code에서:
+관리자가 플러그인을 수정해 push하면, 동료는 Claude Code에서:
 
 ```
 /plugin marketplace update legal-office

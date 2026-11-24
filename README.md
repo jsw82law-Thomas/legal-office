@@ -12,7 +12,7 @@
 |------|------|
 | 스킬 | 설치점검, 사건생성, 사건정리, 사건요약, 양식저장, 서면검토, 판례검색, 준비서면작성, 형사변론작성, 고소장작성, 법률검토작성, 증인신문작성, notebooklm, court-draft(참조), _common(참조) |
 | 규칙 | rules/ — 게이트 11개(writing), 전략서(strategy), 공방 기록(record), 검색(search), 착안(angles), 고소장(criminal_complaint), 구조(structure), 스킬(skills), 스킬 목록(skill_list), hwpx |
-| MCP 서버 | korean-law(법제처 API), kordoc(한국 문서), playwright(판례 2차 검색), notebooklm(플러그인 내장 서버) |
+| MCP 서버 | korean-law(법제처 API), kordoc(한국 문서), aside(엘박스·법고을 판례 검색 브라우저), playwright(Aside를 쓸 수 없을 때 law.go.kr 예비 검색), notebooklm(플러그인 내장 서버, 보조) |
 | 훅 | Stop(답변 끝 문체 검사, 걸린 표현을 기록만 함), SessionStart(output style 확인·MCP 새 버전 알림·드라이브별 공통 규칙 동기화), UserPromptSubmit·PreToolUse(문체·원본 대조·자료 확인·요지 대조·논리 점검 게이트. `tools/gates.py`가 다섯을 한 번에 돌리고, 셸 명령으로 사건 output에 쓰는 것도 막는다), PreToolUse(파일 전달 전 문체 검사), PostToolUse(NotebookLM 질의 기록) |
 | 템플릿 | templates/CLAUDE.project.md — 작업 폴더용 프로젝트 지침 (설치점검 스킬이 생성) |
 
@@ -24,7 +24,8 @@
   - 인증은 `gh auth login` 또는 git credential manager 로그인으로 준비
 - Python 3.11 이상 (`py` 런처 포함 설치)
 - Node.js (npx — MCP 서버 실행용)
-- Chrome (판례 2차 검색용)
+- Aside 브라우저 앱과 CLI (엘박스·법고을 판례 검색용, 필수. 설치 절차는 ONBOARDING.md 5-3)
+- Chrome (Aside를 쓸 수 없을 때 law.go.kr 예비 검색용, 선택)
 
 ### 설치 절차
 1. Claude Code에서 마켓플레이스 추가:
@@ -40,12 +41,13 @@
    ```
    설치 점검해줘
    ```
-   → `설치점검` 스킬이 Python 패키지·MCP 연결·NotebookLM 로그인·작업 폴더 구성을 순서대로 점검·안내한다.
+   → `설치점검` 스킬이 Python 패키지·MCP 연결(Aside 포함)·법제처 OC·작업 폴더 구성을 순서대로 점검·안내한다. NotebookLM 로그인은 보조로 쓰려는 사용자만 한다.
 
 ### 개인 계정 자원 (각자 준비)
 | 자원 | 용도 | 준비 |
 |------|------|------|
-| Google 계정 + NotebookLM | 사건 기록·증거 저장/조회 (1차 소스) | 각자 계정으로 사건 노트북 생성. 로그인은 설치점검이 안내 |
+| Google 계정 + NotebookLM | 사건 자료 조회 보조 (선택, 사용자가 지시할 때만. 사실 확인은 사건 폴더의 원본 자료를 직접 읽어 한다) | 쓰려면 각자 계정으로 노트북 생성. 로그인은 설치점검이 안내 |
+| Aside 계정 | 엘박스·법고을 판례 검색 브라우저 (**필수**) | aside.com/download에서 앱 설치 후 구글 계정으로 로그인, 앱 설정 > Developers에서 CLI 설치 (ONBOARDING.md 5-3) |
 | ChatGPT 계정 + Codex CLI | 교차 모델 질의 (놓친 쟁점 탐지, 선택) | 무료 티어 가능. "모델 개선에 데이터 사용" 설정 끄기 |
 | 엘박스 계정 | 판례 1차 검색 (korean-law와 함께 **필수**, Aside 브라우저로 접속) | 계정별 로그인 기기 제한 있음 — 등록된 PC에서만. 계정이 없으면 검색 결과에 「엘박스 검색 미실행」이 표시된다 |
 | 법제처 Open API OC | korean-law MCP 식별자 (**필수**) | [open.law.go.kr](https://open.law.go.kr)에서 OPEN API 활용 신청 후, 승인된 이메일 아이디(@ 앞부분)를 환경변수 `LAW_OC`로 설정. 미설정 시 판례·법령 API 검색 불가 |

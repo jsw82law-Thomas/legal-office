@@ -1,8 +1,8 @@
 ---
 name: 설치점검
 description: >
-  legal-office 플러그인 최초 설치·환경 점검 마법사. Python·의존성·MCP 연결·
-  NotebookLM 로그인·Codex CLI·작업 폴더 구성을 순서대로 검증하고 미비 항목의
+  legal-office 플러그인 최초 설치·환경 점검 마법사. Python·의존성·MCP 연결(Aside 포함)·
+  NotebookLM 로그인(선택)·Codex CLI·작업 폴더 구성을 순서대로 검증하고 미비 항목의
   해결 방법을 안내한다. "설치 점검", "환경 점검", "셋업 확인", "설치 확인해줘"
   등의 요청 시 자동 활성화.
 user-invocable: true
@@ -40,7 +40,8 @@ npx --version
 현재 세션에서 아래 서버의 도구가 보이는지 확인한다:
 - `korean-law` — 스모크 테스트: `search_law`로 "민법" 검색 (1건이라도 반환되면 정상)
 - `kordoc` — 도구 목록 존재 확인
-- `playwright` — 도구 목록 존재 확인 (실제 검색은 Chrome 디버그 모드 실행 후 가능함을 안내)
+- `aside` — (필수, 엘박스·법고을 판례 검색) `repl` 도구가 보이는지 확인. 없으면 `%LOCALAPPDATA%\Aside\CLI\current\aside.exe`가 있는지 보고, 없으면 ONBOARDING.md 5-3대로 Aside 앱 설치·로그인과 CLI Install 뒤 Claude Code를 완전히 재시작하도록 안내한다. 엘박스 로그인은 Aside 브라우저 안에서 사용자가 직접 한다(로그인 전 다른 PC의 엘박스 탭 닫기)
+- `playwright` — 도구 목록 존재 확인 (Aside를 쓸 수 없을 때 law.go.kr 예비 검색용. 실제 검색은 Chrome 디버그 모드 실행 후 가능함을 안내)
 - `notebooklm` — (선택, 보조) 스모크 테스트: `nlm_list_notebooks` (아래 4번 로그인 완료 후)
 
 플러그인 설치 직후라면 MCP 서버는 **Claude Code 재시작 후** 로드된다. 도구가 안 보이면 재시작을 먼저 안내한다.
@@ -63,8 +64,8 @@ codex --version
 - 안내 사항: 실기록이 전송되므로 해당 ChatGPT 계정의 **"모델 개선에 데이터 사용" 설정을 꺼야** 사용 가능. 자세한 용도는 `${CLAUDE_PLUGIN_ROOT}/rules/angles.md` H절 참조.
 - 사용자가 "교차 모델 질의는 안 쓴다"고 하면 건너뛰고 체크리스트에 "미사용 선택"으로 기록.
 
-### 6. Chrome 디버그 모드 (판례 2차 검색·법고을 — 선택)
-Chrome 설치 확인. 검색 시 필요한 실행 명령을 미리 안내 (실행은 검색 시점에 해도 됨):
+### 6. Chrome 디버그 모드 (Aside를 쓸 수 없을 때 law.go.kr 예비 검색 — 선택)
+엘박스·법고을은 Aside 전용이라 Chrome으로 대신하지 않는다. Chrome 설치 확인. 검색 시 필요한 실행 명령을 미리 안내 (실행은 검색 시점에 해도 됨):
 `"C:\Program Files\Google\Chrome\Application\chrome.exe" --remote-debugging-port=9222 --user-data-dir="%USERPROFILE%\chrome-debug" --no-first-run --no-default-browser-check --remote-allow-origins=*`
 
 ### 7. 법제처 Open API OC (필수 — 미설정 시 korean-law 검색 불가)

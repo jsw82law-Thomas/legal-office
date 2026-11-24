@@ -38,11 +38,6 @@
       "type": "stdio",
       "command": "${LOCALAPPDATA}\\Aside\\CLI\\current\\aside.exe",
       "args": ["mcp"]
-    },
-    "konan": {
-      "type": "stdio",
-      "command": "${LOCALAPPDATA}\\코난수첩\\docufinder.exe",
-      "args": ["--mcp"]
     }
   }
 }

@@ -18,7 +18,7 @@
 
 ### 1차-A: korean-law-mcp (API 기반, 우선 사용)
 
-브라우저 없이 즉시 사용 가능. 법제처 공공 API 기반. **버전 4.15.9 고정** (`.mcp.json`에서 핀 고정 — 업그레이드는 .mcp.json 수정·커밋으로만). 구버전의 `chain_*` 8종은 4.9.x에서 제거되어 `legal_research`·`legal_analysis`로 통합됨.
+브라우저 없이 즉시 사용 가능. 법제처 공공 API 기반. **버전 4.15.25 고정** (`.mcp.json`에서 핀 고정 — 업그레이드는 .mcp.json 수정·커밋으로만). 구버전의 `chain_*` 8종은 4.9.x에서 제거되어 `legal_research`·`legal_analysis`로 통합됨.
 
 #### (A) 리서치·분석 통합 도구 (복합 작업 최우선 고려)
 

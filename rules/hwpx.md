@@ -9,7 +9,7 @@
 3. **조판 확인은 한글 프로그램으로 한다.** 한글 COM(`HWPFrame.HwpObject`)으로 PDF를 **scratchpad**에 만들어 쪽 그림으로 보고 바로 삭제한다. 사건 폴더에 PDF를 남기지 않고 사용자에게 전달하지 않는다(메모리 `feedback_workspace_layout`). kordoc 미리보기는 떠 있는 표를 겹쳐 그리므로 겹침 판단에 쓰지 않는다(`project_hwp_com_render`). 영문 경로(scratchpad)에서 변환하고 결과만 사건 폴더로 복사한다.
 4. **파일 위치·이름**: `workspace/` 맨 위에는 사용자에게 넘기는 한글 파일만 두고 이름 끝에 `_v1.1`, `_v1.2`처럼 버전을 붙인다. 지난 판은 `workspace/_이전작업/`, 작업 자료는 `workspace/_작업자료/`.
 5. **훅이 막는다.** 위 도구 이름이 든 명령을 돌리기 전에 문체 재측정(`style_gate`, 법률문서 유형)·요지 대조(`summary_gate`, 요지 절이 있는 원고)·논리 점검(`logic_gate`, `logic_gate: on` 사건)·자료 확인(`nlm_gate`) 기록이 있어야 한다. 네 게이트가 같은 명령 목록을 본다.
-6. **사용자가 수정한 한글 파일은 md에서 다시 만들지 않는다.** 그 파일 위에 글자만 교체한다(`feedback_workflow_ops` 16).
+6. **사용자가 수정한 한글 파일은 md에서 다시 만들지 않는다.** 그 파일 위에 글자만 교체한다(`feedback_workflow_ops` 16). 문단을 추가·교체하기 전에는 `${CLAUDE_PLUGIN_ROOT}/rules/writing.md` 1절 「이미 넘긴 문서를 수정할 때(수정 반영 검증)」를 거친다.
 7. **사용자가 전달한 HWP·HWPX**는 메모(`fieldBegin type="MEMO"`)를 먼저 뽑아 검토 질문으로 읽는다(`reference_user_hwp_memos`).
 8. **강조 표시는 중요한 곳에만 넣는다** (2026-11-18). 사용자가 제출 전에 스스로 검토하므로 시각적 위계가 필요하다.
    - 진하게+밑줄: 절 제목·결론 문장, 사용자에게 하는 위험 경고(「…하면 기각될 수 있다」 등)

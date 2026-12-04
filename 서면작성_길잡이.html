@@ -339,7 +339,7 @@ footer { font-size: 13px; color: var(--muted); border-top: 1px solid var(--line)
     <thead><tr><th>자료 종류</th><th>처리</th></tr></thead>
     <tbody>
       <tr><td>글자가 있는 PDF, 워드, 한글(HWP·HWPX), 엑셀, 메일(.eml), 텍스트</td><td>바로 글자를 뽑아 등록합니다.</td></tr>
-      <tr><td>스캔한 PDF, 사진</td><td>먼저 글자 인식(OCR)이 필요합니다. OCR은 그래픽 카드가 있는 지정 PC(RTX 4080)에서만 합니다. 그 PC에서 「OCR 해줘」라고 부탁하세요.</td></tr>
+      <tr><td>스캔한 PDF, 사진</td><td>먼저 글자 인식(OCR)이 필요합니다. 「OCR 해줘」라고 부탁하세요.</td></tr>
       <tr><td>표·사진이 많은 쪽</td><td>확인용 PDF를 따로 만들어 알려 줍니다. 원본과 함께 직접 보실 수 있습니다.</td></tr>
     </tbody>
   </table></div>
@@ -441,7 +441,7 @@ footer { font-size: 13px; color: var(--muted); border-top: 1px solid var(--line)
     <details id="faq-search"><summary>Claude가 판례를 찾지 못했다고 하면 정말 없는 건가요?</summary><div><p>「찾지 못하였다」는 korean-law와 엘박스(1차), 법고을(2차)을 모두 검색한 뒤에만 기재합니다. Aside 브라우저가 연결되지 않아 엘박스로 검색하지 못했으면 결과에 「엘박스 검색 미실행」을 표시하고, 판례가 없다고 기재하지 않습니다.</p><p>Claude가 다른 PC의 엘박스 탭을 닫아 달라고 하면, 엘박스 계정의 동시 로그인 제한 때문이니 닫은 뒤 알려 주세요.</p><p><a href="#setup-search">Aside 설치 단계 보기</a></p></div></details>
     <details id="faq-guess"><summary>Claude가 추측한 내용은 어떻게 구분하나요?</summary><div><p>자료에 직접 없는 내용에는 「(추론)」 표시와 그 근거가 함께 기재됩니다. 표시가 없는 사실은 출처(자료와 쪽)를 댈 수 있는 사실입니다.</p><p><a href="#style-guess">추론 표시 방법 보기</a></p></div></details>
     <details id="faq-where"><summary>완성된 파일은 어디서 찾나요?</summary><div><p>완료 보고 첫 줄에 원고와 한글 파일의 위치가 기재됩니다. 원고는 사건 폴더의 output 폴더, 한글 파일은 workspace 폴더에 있습니다.</p><p><a href="#result">결과물 확인 보기</a></p></div></details>
-    <details id="faq-scan"><summary>스캔한 기록은 어떻게 넣나요?</summary><div><p>글자 인식(OCR)을 먼저 해야 합니다. OCR은 지정 PC(RTX 4080)에서만 합니다. 그 PC에서 「OCR 해줘」라고 부탁한 뒤, 작업하는 PC에서 「자료 추가해줘」라고 하면 결과를 가져옵니다.</p><p><a href="#files">자료 넣기 보기</a></p></div></details>
+    <details id="faq-scan"><summary>스캔한 기록은 어떻게 넣나요?</summary><div><p>글자 인식(OCR)을 먼저 해야 합니다. 「OCR 해줘」라고 부탁한 뒤 「자료 추가해줘」라고 하면 결과를 가져옵니다.</p><p><a href="#files">자료 넣기 보기</a></p></div></details>
     <details id="faq-pc"><summary>다른 PC에서도 똑같이 쓰려면 어떻게 하나요?</summary><div><p>처음 한 번은 플러그인 설치와 설치 점검이 필요합니다. 그 뒤에는 작업을 시작하기 전에 규칙을 최신으로 맞추면 됩니다(동료 PC는 플러그인 업데이트, 관리자 PC는 pull).</p><p><a href="#setup">사용하기 전에 해야 할 일 보기</a></p></div></details>
     <details id="faq-edit"><summary>제가 한글 파일을 직접 수정했는데 Claude가 다시 손보면 제 수정이 사라지나요?</summary><div><p>사용자가 수정한 한글 파일은 지시한 글자만 정정하고, 사용자가 넣은 굵게·밑줄 같은 서식은 유지합니다. 새로 만들지 않습니다.</p></div></details>
   </div>
@@ -476,7 +476,7 @@ footer { font-size: 13px; color: var(--muted); border-top: 1px solid var(--line)
     { t: "문서 작성 전 질문", a: "양식이 있는지와 문체 유형(일반·법률문서)을 선택 창으로 묻고, 둘이 「있음」과 「법률문서」이면 양식과 판결문 문체(메카곽)가 겹칠 때의 우선순위도 묻습니다.", h: "#confirm-questions", k: ["질문", "양식", "문체 유형", "메카곽", "법률문서", "일반", "선택 창"] },
     { t: "그때그때 승인을 구하는 여섯 가지", a: "외부 서비스로 처음 전송, 새 판례 검색, 원본 직접 확인, 논증표 확인, 반박할 수 없는 항변 보고, 목차 항목 삭제입니다.", h: "#confirm-six", k: ["승인", "허락", "여섯", "원본 확인"] },
     { t: "자료 추가하기", a: "사건 폴더에 넣거나 위치를 알려 주고 「○○ 사건에 이 자료 추가해줘」라고 말합니다. 사건 폴더 안의 미등록 자료는 Claude가 직접 등록하고 알립니다.", h: "#files", k: ["자료", "추가", "파일", "넣", "등록", "업로드", "증거"] },
-    { t: "스캔본과 OCR", a: "스캔한 PDF와 사진은 지정 PC(RTX 4080)에서 OCR을 먼저 해야 합니다. 그 PC에서 「OCR 해줘」라고 부탁하세요.", h: "#faq-scan", k: ["스캔", "ocr", "사진", "글자 인식", "이미지", "4080"] },
+    { t: "스캔본과 OCR", a: "스캔한 PDF와 사진은 OCR을 먼저 해야 합니다. 「OCR 해줘」라고 부탁하세요.", h: "#faq-scan", k: ["스캔", "ocr", "사진", "글자 인식", "이미지"] },
     { t: "저장이 막혔을 때", a: "대괄호로 된 점검 이름이 표시됩니다. 대부분 Claude가 스스로 해결하고, 사용자는 묻는 것에만 답하면 됩니다. 이름별 뜻은 표에 정리했습니다.", h: "#blocked", k: ["막", "차단", "저장 안", "오류", "에러", "훅", "안 돼", "실패", "거부"] },
     { t: "결과물 위치와 한글 파일", a: "원고는 사건 폴더의 output 폴더에, 한글 파일은 workspace 폴더에 「_v1.1」 같은 이름으로 저장됩니다. 정확한 위치는 완료 보고 첫 줄에 있습니다.", h: "#result", k: ["한글", "hwp", "hwpx", "어디", "결과", "output", "저장 위치", "찾"] },
     { t: "완료 보고 읽는 법", a: "결론, 보완·결정할 사항, 넘겨 둔 미규명 사실, 교차 검증 결과, 확인이 필요한 사항 순서입니다. 2번과 5번은 꼭 읽어 주세요.", h: "#result-report", k: ["완료 보고", "보고", "결론", "확인이 필요"] },

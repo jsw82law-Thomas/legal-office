@@ -1,6 +1,6 @@
 # 스캔 기록 OCR (Windows 내장 OCR, 2026-10-22)
 
-> `preprocess.py`는 이 폴더에서 `build_review_pdf.py`(표·사진 확인용 PDF)만 쓴다. OCR은 RTX 4080 PC의 `evidence-ocr` 스킬(PaddleOCR-VL)로 하고, 아래 Windows 내장 OCR 스크립트는 쓰지 않는다.
+> `preprocess.py`는 이 폴더에서 `build_review_pdf.py`(표·사진 확인용 PDF)만 쓴다. OCR은 `evidence-ocr` 스킬(PaddleOCR-VL)로 하고, 아래 Windows 내장 OCR 스크립트는 쓰지 않는다.
 
 글자 층이 없는 스캔 PDF(수사기록 등)를 이 PC 안에서 텍스트로 바꾸고, OCR이 잘 읽지 못하는 표·사진 쪽을 따로 모아 원본으로 확인하게 하는 도구다. 외부로 아무것도 보내지 않는다. NotebookLM이 스캔 PDF를 약 200쪽에서 끊어 보관하고 업로드 처리도 자주 실패해서 만든 대안이다(경위: `${CLAUDE_PLUGIN_ROOT}/servers/notebooklm/문제정리_2026-10-22.md`, 이 PC에만 있음).
 

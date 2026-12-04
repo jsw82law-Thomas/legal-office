@@ -5,7 +5,7 @@ r"""
   ① 사건 폴더의 sources.json(자료 목록)에 자료를 등록하고 — input\ 아래 파일은 그대로, 수사기록처럼 큰
      바깥 원본은 복사하지 않고 경로만 적는다
   ② 자료마다 쪽별 텍스트를 _text\<자료 ID>\ 에 만든다 — 텍스트 PDF는 글자 층을 뽑고, 스캔 PDF·이미지·글자 없는
-     쪽은 evidence-ocr 결과(원본 옆의 <원본 이름.확장자>_final.md)에서 가져온다. OCR은 RTX 4080 PC에서
+     쪽은 evidence-ocr 결과(원본 옆의 <원본 이름.확장자>_final.md)에서 가져온다. OCR은
      evidence-ocr 스킬(PaddleOCR-VL)로만 한다(2026-10-23). 결과가 없으면 'OCR 대기'로 남긴다.
      스캔 쪽 중 표·그림이 있거나 읽지 못한 쪽은 원본 그대로 모은 확인용 PDF를 만든다
   ③ 원본 대조용으로 원본의 특정 쪽을 그림으로 꺼낸다(원본 대조 1.5층)
@@ -218,7 +218,7 @@ class OcrNeeded(Exception):
 
 
 def final_md(src: Path) -> Path:
-    """evidence-ocr(PaddleOCR-VL, RTX 4080 PC의 F:/evidence_prep)이 원본 옆에 만드는 결과 파일."""
+    """evidence-ocr(PaddleOCR-VL)이 원본 옆에 만드는 결과 파일."""
     return src.with_name(src.name + "_final.md")
 
 
@@ -276,7 +276,7 @@ def ocr_pages(src: Path, pages: list[int], out: Path) -> dict:
     """스캔 쪽의 텍스트를 evidence-ocr 결과에서 가져와 pNNNN.txt로 쓴다. OCR은 하지 않는다."""
     fm = final_md(src)
     if not fm.exists():
-        raise OcrNeeded("OCR 결과가 없다: %s — RTX 4080 PC에서 evidence-ocr로 원본을 OCR한 뒤 다시 실행" % fm.name)
+        raise OcrNeeded("OCR 결과가 없다: %s — evidence-ocr로 원본을 OCR한 뒤 다시 실행" % fm.name)
     found = read_final(fm)
     results, unreadable = [], []
     for p in pages:

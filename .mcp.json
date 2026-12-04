@@ -3,7 +3,7 @@
     "korean-law": {
       "type": "stdio",
       "command": "${NPX_PATH:-npx}",
-      "args": ["-y", "korean-law-mcp@4.15.36"],
+      "args": ["-y", "korean-law-mcp@4.15.42"],
       "env": {
         "LAW_OC": "${LAW_OC}"
       }
@@ -11,7 +11,7 @@
     "kordoc": {
       "type": "stdio",
       "command": "${NPX_PATH:-npx}",
-      "args": ["-y", "kordoc@4.25.33", "mcp"]
+      "args": ["-y", "kordoc@4.25.41", "mcp"]
     },
     "playwright": {
       "type": "stdio",

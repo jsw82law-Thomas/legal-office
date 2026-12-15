@@ -37,8 +37,13 @@ def apply(path: str, sec: str) -> bool:
     if not os.path.isfile(path):
         return False
     t = open(path, encoding='utf-8').read()
-    if START in t and END in t:
-        new = t[:t.index(START)] + sec + t[t.index(END) + len(END):]
+    # 시작 표지의 경로는 저장소와 플러그인이 달라, 표지 앞부분으로 찾는다. 절이 둘 이상이면 하나로 합친다(2026-12-15).
+    found = list(re.finditer(r'<!-- 법률 문체 규칙 시작.*?' + re.escape(END), t, re.S))
+    if found:
+        new = t[:found[0].start()] + sec
+        for a, b in zip(found, found[1:]):
+            new += t[a.end():b.start()].rstrip()
+        new += t[found[-1].end():]
     else:
         new = t.rstrip('\n') + '\n\n\n' + sec + '\n'
     if new != t:

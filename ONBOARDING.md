@@ -133,10 +133,10 @@ cd /d C:\legal-work && claude
 
 ## 이후 업데이트를 받는 법 (동료가)
 
-관리자가 플러그인을 수정해 push하면, 동료는 Claude Code에서:
+관리자가 플러그인을 수정했다고 알리면, 동료는 CMD에서 아래 한 줄을 실행한다.
 
 ```
-/plugin marketplace update legal-office
+claude plugin marketplace update legal-office && claude plugin update legal-office@legal-office
 ```
 
-후 안내에 따라 업데이트를 적용하고 재시작한다.
+Claude를 완전히 닫았다가 다시 연다. 앞 명령만 실행하면 목록만 갱신되고 설치된 플러그인은 옛 버전 그대로이므로 두 명령을 모두 실행한다. 다시 연 뒤 첫 대화에서 옛 버전 폴더가 삭제되고, 작업 폴더 `CLAUDE.md`의 플러그인 경로가 새 버전으로 정정된다.

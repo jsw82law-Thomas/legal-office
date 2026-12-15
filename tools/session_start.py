@@ -50,7 +50,14 @@ def main():
 
     context = ""
     if _PLUGIN:
-        pass  # 사무실 배포본(legal-office)은 설치 절차가 달라 출력 문체 안내를 하지 않는다
+        # 사무실 배포본(legal-office)은 설치 절차가 달라 출력 문체 안내를 하지 않는다.
+        # 업데이트한 PC에 남은 옛 버전 폴더와 옛 경로를 정리한다(2026-12-15, plugin_cleanup.py).
+        try:
+            sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+            import plugin_cleanup
+            context = plugin_cleanup.run()
+        except Exception as e:
+            sys.stderr.write("plugin cleanup skipped: %r\n" % e)
     elif style != STYLE:
         context = (f"[세션 시작 훅] 이 PC의 출력 문체 설정(~/.claude/settings.json outputStyle)이 '{style}'이다. "
                    f"모든 세션에 '{STYLE}'을 적용하기로 하였으므로(2026-11-19), 첫 답변에서 사용자에게 이 사실을 알리고 "

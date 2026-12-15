@@ -54,11 +54,11 @@
 
 ## 업데이트
 
-관리자가 push하면 각 사용자는:
+관리자가 수정을 알리면 각 사용자는 CMD에서 아래 한 줄을 실행한다.
 ```
-/plugin marketplace update legal-office
+claude plugin marketplace update legal-office && claude plugin update legal-office@legal-office
 ```
-이후 플러그인 업데이트를 적용한다 (`/plugin` UI 또는 자동 업데이트 설정).
+Claude를 완전히 닫았다가 다시 연다. 앞 명령만 실행하면 목록만 갱신되고 설치된 플러그인은 옛 버전 그대로이므로 두 명령을 모두 실행한다. 다시 연 뒤 첫 대화에서 옛 버전 폴더가 삭제되고, 작업 폴더 `CLAUDE.md`의 플러그인 경로가 새 버전으로 정정된다.
 
 ## 데이터 취급 원칙
 - 사건 데이터(`cases\`)는 **각자 작업 폴더에만** 둔다. 이 저장소에는 사건 데이터·의뢰인 정보를 절대 커밋하지 않는다.

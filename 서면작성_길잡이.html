@@ -212,7 +212,7 @@ footer { font-size: 13px; color: var(--muted); border-top: 1px solid var(--line)
 
   <h3 id="setup-office-each">사무실 동료 PC: 작업할 때마다</h3>
   <div class="cards">
-    <div class="card mine" id="setup-update"><h3>규칙 업데이트 받기 <span class="seal">매번</span></h3><p>관리자가 규칙을 변경했다고 알리면, 작업을 시작하기 전에 <span class="where claude">Claude 입력창</span>에 아래 명령을 입력하고 안내에 따라 업데이트한 뒤 Claude 앱을 다시 엽니다.</p><div class="say"><span>/plugin marketplace update legal-office</span><button class="copy" type="button">복사</button></div></div>
+    <div class="card mine" id="setup-update"><h3>규칙 업데이트 받기 <span class="seal">매번</span></h3><p>관리자가 규칙을 변경했다고 알리면, 작업을 시작하기 전에 <span class="where cmd">CMD</span>에 아래 한 줄을 입력한 뒤 Claude 앱을 완전히 닫았다가 다시 엽니다. 목록 갱신과 플러그인 업데이트를 함께 하는 명령이며, 다시 연 뒤 첫 대화에서 옛 버전 파일이 자동으로 삭제됩니다.</p><div class="say"><span>claude plugin marketplace update legal-office &amp;&amp; claude plugin update legal-office@legal-office</span><button class="copy" type="button">복사</button></div></div>
     <div class="card" id="setup-drive"><h3>처음 보는 드라이브에서 시작할 때</h3><p>공통 규칙을 정하지 않은 드라이브(D:, E: 등)에서 새 대화를 시작하면 Claude가 「① 적용 ② 이번 세션만 적용 안 함 ③ 앞으로도 적용 안 함」 가운데 고르라고 묻습니다. 사건 작업을 하는 드라이브라면 ①을 고릅니다.</p></div>
   </div>
 
@@ -469,7 +469,7 @@ footer { font-size: 13px; color: var(--muted); border-top: 1px solid var(--line)
   var HELP = [
     { t: "사용하기 전에 해야 할 일", a: "PC마다 처음 한 번 설치가 필요하고, 작업할 때마다 규칙을 최신으로 맞춥니다. 동료 PC는 플러그인 설치, Aside 설치, 「설치 점검해줘」입니다.", h: "#setup", k: ["설치", "처음", "준비", "사용하기 전", "시작하기 전", "새 pc", "세팅", "설정", "필수"] },
     { t: "플러그인 설치(동료 PC)", a: "Claude 입력창에 「/plugin marketplace add jsw82law-Thomas/legal-office」와 「/plugin install legal-office@legal-office」를 입력한 뒤 앱을 다시 엽니다. 먼저 관리자의 GitHub 초대를 수락해야 합니다.", h: "#setup-plugin", k: ["플러그인", "plugin", "legal-office", "설치", "초대", "github", "깃허브"] },
-    { t: "플러그인 업데이트(동료 PC)", a: "관리자가 규칙을 변경했다고 알리면 Claude 입력창에 「/plugin marketplace update legal-office」를 입력하고 안내에 따라 업데이트한 뒤 앱을 다시 엽니다.", h: "#setup-update", k: ["업데이트", "갱신", "최신", "플러그인", "update", "새 버전"] },
+    { t: "플러그인 업데이트(동료 PC)", a: "관리자가 규칙을 변경했다고 알리면 CMD에 「claude plugin marketplace update legal-office && claude plugin update legal-office@legal-office」를 입력한 뒤 앱을 완전히 닫았다가 다시 엽니다.", h: "#setup-update", k: ["업데이트", "갱신", "최신", "플러그인", "update", "새 버전"] },
     { t: "설치 점검(동료 PC)", a: "플러그인을 설치한 뒤 「설치 점검해줘」라고 말하면 항목마다 검사하고, 파이썬 패키지·법제처 인증값(OC) 등 직접 할 일을 안내합니다.", h: "#setup-check", k: ["설치 점검", "점검해", "oc", "법제처", "패키지", "인증값"] },
     { t: "Aside 브라우저 설치(판례 검색 준비)", a: "aside.com/download에서 앱을 설치하고 구글 계정으로 로그인 → 설정의 Developers에서 CLI 「Install」 → Claude 앱 재시작 → Aside에서 엘박스 로그인 순서입니다. 엘박스 로그인 전에는 다른 PC의 엘박스 탭을 닫습니다.", h: "#setup-search", k: ["엘박스", "lbox", "aside", "어사이드", "브라우저", "로그인", "탭", "계정", "cli", "developers", "aside 설치"] },
     { t: "출력 문체 설정(동료 PC)", a: "「출력 문체를 legal-office:fluent-korean으로 설정해줘」라고 Claude에게 부탁하면 됩니다. PC마다 한 번 합니다.", h: "#setup-style", k: ["출력 문체", "fluent", "문체 설정", "outputstyle", "settings", "문체를 켜"] },

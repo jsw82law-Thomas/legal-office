@@ -6,7 +6,8 @@
 그래서 새 버전의 첫 세션에서 다음을 한다.
   ① 작업 폴더(와 그 상위 폴더)의 CLAUDE.md에서 이 플러그인 경로의 버전 부분만 지금 버전으로 정정한다.
   ② 같은 CLAUDE.md에 남은 옛 양식의 예문 세 곳(SPANS)만 지금 양식의 문구로 교체한다. 사용자가 추가한 내용은 그대로 둔다.
-  ③ 이 플러그인의 다른 버전 폴더 가운데 앱이 폐기 표시를 했고 실행 중인 세션이 쓰지 않는 것만 삭제한다.
+  ③ 이 플러그인의 다른 버전 폴더 가운데 앱이 폐기 표시를 했고, 그 표시보다 먼저 시작된 Claude 세션이 하나도 실행 중이지 않은 것만 삭제한다.
+     (앱은 실행 중에도 .in_use 표시를 남기지 않는 일이 있어 프로세스 시작 시각으로 판별한다.)
 플러그인으로 설치된 경우가 아니면(저장소에서 직접 쓰는 PC 포함) 아무것도 하지 않는다.
 """
 import os
@@ -64,14 +65,70 @@ def pid_alive(pid):
         return True
 
 
+def claude_sessions():
+    """실행 중인 Claude 세션 프로세스의 (번호, 시작 시각(유닉스 밀리초)) 목록. 시작 시각을 모르면 0. 조회하지 못하면 None.
+    데스크톱 앱의 화면 프로세스(WindowsApps·AnthropicClaude)는 플러그인을 읽지 않으므로 제외한다."""
+    if os.name != "nt":
+        return None
+    try:
+        import ctypes
+        from ctypes import wintypes as w
+
+        class Entry(ctypes.Structure):
+            _fields_ = [("dwSize", w.DWORD), ("cntUsage", w.DWORD), ("th32ProcessID", w.DWORD),
+                        ("th32DefaultHeapID", ctypes.c_size_t), ("th32ModuleID", w.DWORD), ("cntThreads", w.DWORD),
+                        ("th32ParentProcessID", w.DWORD), ("pcPriClassBase", w.LONG), ("dwFlags", w.DWORD),
+                        ("szExeFile", w.WCHAR * 260)]
+
+        k = ctypes.WinDLL("kernel32", use_last_error=True)
+        k.CreateToolhelp32Snapshot.restype = k.OpenProcess.restype = w.HANDLE
+        for fn in (k.Process32FirstW, k.Process32NextW):
+            fn.argtypes = [w.HANDLE, ctypes.POINTER(Entry)]
+        k.OpenProcess.argtypes = [w.DWORD, w.BOOL, w.DWORD]
+        k.CloseHandle.argtypes = [w.HANDLE]
+        k.QueryFullProcessImageNameW.argtypes = [w.HANDLE, w.DWORD, w.LPWSTR, ctypes.POINTER(w.DWORD)]
+        k.GetProcessTimes.argtypes = [w.HANDLE] + [ctypes.POINTER(w.FILETIME)] * 4
+        snap = k.CreateToolhelp32Snapshot(2, 0)
+        if snap in (None, w.HANDLE(-1).value):
+            return None
+        found, e = [], Entry()
+        e.dwSize = ctypes.sizeof(Entry)
+        more = k.Process32FirstW(snap, ctypes.byref(e))
+        while more:
+            if e.szExeFile.lower() == "claude.exe":
+                started, path = 0, ""
+                h = k.OpenProcess(0x1000, False, e.th32ProcessID)
+                if h:
+                    buf, size = ctypes.create_unicode_buffer(1024), w.DWORD(1024)
+                    if k.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(size)):
+                        path = buf.value.lower()
+                    t = [w.FILETIME() for _ in range(4)]
+                    if k.GetProcessTimes(h, *[ctypes.byref(x) for x in t]):
+                        started = ((t[0].dwHighDateTime << 32) + t[0].dwLowDateTime) // 10000 - 11644473600000
+                    k.CloseHandle(h)
+                if "\\windowsapps\\" not in path and "\\anthropicclaude\\" not in path:
+                    found.append((int(e.th32ProcessID), started))
+            more = k.Process32NextW(snap, ctypes.byref(e))
+        k.CloseHandle(snap)
+        return found
+    except Exception:
+        return None
+
+
 def in_use(folder):
+    """이 옛 버전을 쓰는 세션이 있을 수 있으면 True. 판단할 수 없으면 True(삭제하지 않는 쪽)."""
     d = os.path.join(folder, ".in_use")
-    if not os.path.isdir(d):
-        return False
-    for name in os.listdir(d):
-        if not name.isdigit() or pid_alive(int(name)):
-            return True
-    return False
+    if os.path.isdir(d):
+        for name in os.listdir(d):
+            if not name.isdigit() or pid_alive(int(name)):
+                return True
+    try:
+        with open(os.path.join(folder, ".orphaned_at"), encoding="utf-8") as f:
+            marked = int(f.read().strip())
+    except Exception:
+        return True
+    sessions = claude_sessions()
+    return sessions is None or any(started <= marked for _pid, started in sessions)
 
 
 def fix_project_files(version, start, template=""):
@@ -145,7 +202,7 @@ def run():
     if gone:
         out.append("플러그인의 옛 버전 폴더를 삭제했다: %s." % ", ".join(gone))
     if kept:
-        out.append("삭제하지 않은 옛 버전 폴더가 있다: %s. 다른 Claude 창이 쓰고 있을 수 있으니, 사용자에게 Claude 창을 모두 닫고 다시 열면 정리된다고 알린다." % ", ".join(kept))
+        out.append("삭제하지 않은 옛 버전 폴더가 있다: %s. 다른 Claude 창이 쓰고 있을 수 있으니, 사용자에게 Claude를 완전히 종료했다가 다시 열면 정리된다고 알린다." % ", ".join(kept))
     return ("[플러그인 업데이트 정리] " + " ".join(out)) if out else ""
 
 

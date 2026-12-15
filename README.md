@@ -10,7 +10,7 @@
 
 | 구성 | 내용 |
 |------|------|
-| 스킬 | 설치점검, 사건생성, 사건정리, 사건요약, 양식저장, 서면검토, 판례검색, 준비서면작성, 형사변론작성, 고소장작성, 법률검토작성, 증인신문작성, notebooklm, court-draft(참조), _common(참조) |
+| 스킬 | 설치점검, 플러그인업데이트, 사건생성, 사건정리, 사건요약, 양식저장, 서면검토, 판례검색, 준비서면작성, 형사변론작성, 고소장작성, 법률검토작성, 증인신문작성, notebooklm, court-draft(참조), _common(참조) |
 | 규칙 | rules/ — 게이트 11개(writing), 전략서(strategy), 공방 기록(record), 검색(search), 착안(angles), 고소장(criminal_complaint), 구조(structure), 스킬(skills), 스킬 목록(skill_list), hwpx |
 | MCP 서버 | korean-law(법제처 API), kordoc(한국 문서), aside(엘박스·법고을 판례 검색 브라우저), playwright(Aside를 쓸 수 없을 때 law.go.kr 예비 검색), notebooklm(플러그인 내장 서버, 보조) |
 | 훅 | Stop(답변 끝 문체 검사, 걸린 표현을 기록만 함), SessionStart(output style 확인·MCP 새 버전 알림·드라이브별 공통 규칙 동기화), UserPromptSubmit·PreToolUse(문체·원본 대조·자료 확인·요지 대조·논리 점검 게이트. `tools/gates.py`가 다섯을 한 번에 돌리고, 셸 명령으로 사건 output에 쓰는 것도 막는다), PreToolUse(파일 전달 전 문체 검사), PostToolUse(NotebookLM 질의 기록) |
@@ -54,11 +54,13 @@
 
 ## 업데이트
 
-관리자가 수정을 알리면 각 사용자는 CMD에서 아래 한 줄을 실행한다.
+관리자가 수정을 알리면 Claude에게 **「플러그인 업데이트 해줘」**라고 말한다. Claude가 업데이트를 끝까지 실행한다. 끝났다고 알리면 Claude를 완전히 종료했다가 다시 열고 새 대화를 시작한다. 이때 옛 버전 폴더가 삭제되고, 작업 폴더 `CLAUDE.md`의 플러그인 경로와 옛 예문이 새 버전으로 정정된다. 직접 추가한 내용은 그대로 남는다.
+
+Claude가 이 말을 알아듣지 못하는 옛 버전(0.1.4 이하)에서는 처음 한 번만 CMD에서 아래 한 줄을 실행한다.
+
 ```
 claude plugin marketplace update legal-office && claude plugin update legal-office@legal-office
 ```
-Claude를 완전히 닫았다가 다시 연다. 앞 명령만 실행하면 목록만 갱신되고 설치된 플러그인은 옛 버전 그대로이므로 두 명령을 모두 실행한다. 다시 연 뒤 첫 대화에서 옛 버전 폴더가 삭제되고, 작업 폴더 `CLAUDE.md`의 플러그인 경로와 옛 예문이 새 버전으로 정정된다. 직접 추가한 내용은 그대로 남는다.
 
 ## 데이터 취급 원칙
 - 사건 데이터(`cases\`)는 **각자 작업 폴더에만** 둔다. 이 저장소에는 사건 데이터·의뢰인 정보를 절대 커밋하지 않는다.

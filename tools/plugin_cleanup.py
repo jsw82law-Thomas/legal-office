@@ -5,7 +5,8 @@
 폐기 표시(.orphaned_at)만 붙은 채 남고, 설치 점검이 만든 작업 폴더의 CLAUDE.md는 옛 버전 폴더의 경로를 계속 가리킨다.
 그래서 새 버전의 첫 세션에서 다음을 한다.
   ① 작업 폴더(와 그 상위 폴더)의 CLAUDE.md에서 이 플러그인 경로의 버전 부분만 지금 버전으로 정정한다.
-  ② 이 플러그인의 다른 버전 폴더 가운데 앱이 폐기 표시를 했고 실행 중인 세션이 쓰지 않는 것만 삭제한다.
+  ② 같은 CLAUDE.md에 남은 옛 양식의 예문 세 곳(SPANS)만 지금 양식의 문구로 교체한다. 사용자가 추가한 내용은 그대로 둔다.
+  ③ 이 플러그인의 다른 버전 폴더 가운데 앱이 폐기 표시를 했고 실행 중인 세션이 쓰지 않는 것만 삭제한다.
 플러그인으로 설치된 경우가 아니면(저장소에서 직접 쓰는 PC 포함) 아무것도 하지 않는다.
 """
 import os
@@ -18,6 +19,24 @@ _SEP = r"[\\/]+"
 _BASE = _SEP.join(["plugins", "cache", NAME, NAME]) + _SEP
 ROOT_RX = re.compile(_BASE + r"([0-9A-Za-z][0-9A-Za-z.+_-]*)" + r"[\\/]*$")
 PATH_RX = re.compile(r"(" + _BASE + r")([0-9A-Za-z][0-9A-Za-z.+_-]*)")
+
+
+# 옛 양식에서 교체할 곳: (앞 문구, 교체할 내용, 뒤 문구). 교체할 옛 문구 자체는 여기에 기재하지 않고, 변하지 않은 앞뒤 문구로
+# 위치를 찾아 지금 양식(templates/CLAUDE.project.md)의 같은 자리에 있는 문구를 넣는다.
+SPANS = [
+    re.compile(r'(\*\*쓰는 방식\*\*: 근거를 먼저 대고 결론에 추론 표시를 붙인다\. 예: )("[^"\r\n]*\(추론\)")()'),
+    re.compile(r"(사용자가 방향을 밝히지 않고 지적하면)(\([^)\r\n]*\))()"),
+    re.compile(r"(스캔 쪽 텍스트는 )([^`\r\n]{0,40})(`evidence-ocr`)"),
+]
+
+
+def refresh_spans(text, template):
+    """SPANS에 해당하는 곳만 지금 양식의 문구로 교체한다. 지금 양식에 같은 자리가 없으면 손대지 않는다."""
+    for rx in SPANS:
+        now = rx.search(template)
+        if now:
+            text = rx.sub(lambda m: m.group(1) + now.group(2) + m.group(3), text)
+    return text
 
 
 def pid_alive(pid):
@@ -55,8 +74,9 @@ def in_use(folder):
     return False
 
 
-def fix_project_paths(version, start):
-    """작업 폴더와 상위 폴더의 CLAUDE.md에서 이 플러그인 경로의 버전만 정정한다. 정정한 파일 목록을 돌려준다."""
+def fix_project_files(version, start, template=""):
+    """작업 폴더와 상위 폴더의 CLAUDE.md에서 이 플러그인 경로의 버전과 옛 예문을 정정한다. 정정한 파일 목록을 돌려준다.
+    이 플러그인 경로가 기재된 파일(설치 점검이 만든 파일)만 대상으로 한다."""
     fixed, cur = [], os.path.abspath(start)
     while True:
         p = os.path.join(cur, "CLAUDE.md")
@@ -64,7 +84,9 @@ def fix_project_paths(version, start):
             try:
                 with open(p, "rb") as f:
                     raw = f.read().decode("utf-8")
-                new = PATH_RX.sub(lambda m: m.group(1) + version, raw)
+                new = raw
+                if PATH_RX.search(raw):
+                    new = refresh_spans(PATH_RX.sub(lambda m: m.group(1) + version, raw), template)
                 if new != raw:
                     tmp = p + ".plugin_tmp"
                     with open(tmp, "wb") as f:
@@ -109,11 +131,16 @@ def run():
     if not m or not os.path.isdir(root):
         return ""
     version = m.group(1)
-    fixed = fix_project_paths(version, os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd())
+    try:
+        with open(os.path.join(root, "templates", "CLAUDE.project.md"), encoding="utf-8") as f:
+            template = f.read()
+    except Exception:
+        template = ""
+    fixed = fix_project_files(version, os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd(), template)
     gone, kept = remove_old_versions(root, version)
     out = []
     if fixed:
-        out.append("작업 폴더 지침의 플러그인 경로를 새 버전으로 정정했다: %s. 이 세션에서는 플러그인 루트로 %s 를 쓴다(이미 읽은 지침에 옛 경로가 있어도 옛 경로를 읽지 않는다)."
+        out.append("작업 폴더 지침의 플러그인 경로와 옛 예문을 새 버전으로 정정했다: %s. 이 세션에서는 플러그인 루트로 %s 를 쓴다(이미 읽은 지침에 옛 경로가 있어도 옛 경로를 읽지 않는다)."
                    % (", ".join(fixed), root))
     if gone:
         out.append("플러그인의 옛 버전 폴더를 삭제했다: %s." % ", ".join(gone))

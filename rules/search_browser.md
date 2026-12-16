@@ -149,7 +149,7 @@
 - **로그인 전에 다른 PC의 엘박스 탭을 전부 닫는다.** 다른 PC에 엘박스 탭이 열려 있으면 검색 도중 세션이 끊겨 `lboxToken`이 사라질 수 있다. 검색 도중 비로그인 화면이 나오면 이것부터 의심한다.
 - **UI 검색 절차(Aside)**: 「검색」 라디오는 `locator('button[role=radio][data-track-props*="search"]').click()`이 시간 초과 없이 된다. 검색어는 `locator('div[contenteditable=true]').first()`를 클릭한 뒤 `fill('검색어')`로 넣는다(`pressSequentially`도 된다. 둘 다 2026-09-16 확인. 첫 시도에서 `fill` 뒤 제출이 안 넘어간 것은 기기 충돌로 세션이 끊긴 탓이었다). 제출은 `evaluate(() => document.querySelector('button[aria-label="제출"]').click())`. 1초 안에 `/task/{id}`로 이동한다.
 - 전문 페이지 상단의 상하심 목록은 「상**•**하위 판결」로 가운뎃점이 U+2022(•)다. 정규식에 `·`(U+00B7)만 넣으면 못 잡는다.
-- 판결 전문은 `evaluate`가 돌려준 문자열을 `console.log`로 받는다.
+- 판결 전문은 `evaluate`가 돌려준 문자열을 위 표의 「긴 문자열 저장」대로 파일로 저장한 뒤 Read로 읽는다.
 - Aside에는 `browser_network_requests`에 해당하는 도구가 없다. 새 API type 값을 알아내는 방법은 아래 "새 type 값·옵션 값을 알아내는 방법"에 기재했다.
 
 **⚠️ 2026-09-09 사이트 개편 확인**: 종전 `https://lbox.kr/v2/search/...?query=` URL은 모두 "존재하지 않거나 삭제된 페이지" 화면으로 이동한다. 검색은 홈 화면의 통합 입력창(모드: 자동·검색·질의·문서)에서 「검색」 모드로 실행되며, 결과는 `/task/{id}` 작업 페이지에 판례·결정례·유권해석·주석·실무서·법령·행정규칙·자치법규·내규·지침·논문·법률칼럼 탭으로 나온다. 아래 API·URL은 2026-09-16 Aside에서 다시 확인했다.
@@ -187,7 +187,7 @@ const j = await r.json();   // j.count, j.result[]
 - **검색 범위 값 (2026-10-17 Aside에서 결과 탭의 범위 단추를 눌러 요청을 가로채고 API 직접 호출로 검증)**: 법령·행정규칙·자치법규·내규·지침 탭에는 범위 단추가 셋 있다. 첫째 단추(법령 탭은 「법령명」, 행정규칙은 「행정규칙명」, 자치법규는 「자치법규명」, 내규·지침은 「규정명」)가 기본값 `NAME`, 「조문제목·내용」이 `CONTENT`, 「별표·서식」이 `APPENDIX`다. 값은 위 표의 `options` 안 검색 유형 키(`statuteSearchType`·`statuteAdminSearchType`·`statuteOrdinSearchType`·`searchType`)에 넣는다. "검색어 C"로 `NAME`은 네 유형 모두 0건이었고, `CONTENT`는 법령 362건·행정규칙 552건·자치법규 18,540건·내규 14건이었다. `APPENDIX`는 "개인정보"로 법령 30건·내규 5건. `CONTENT` 결과의 `children[]`에는 맞은 조문이 `indexPath`(예: `본문 > 제7조`)와 `content`(조문 본문)로 들어 있어, 법령명을 모르고 조문 문언으로 찾을 때 쓴다. `CONTENT`의 앞쪽 결과에는 어선법 시행규칙·태권도법 시행규칙 같은 법령이 나왔다. 실제로 관련 조문인지는 보지 않았으나 판례 검색처럼 낱말 단위로 넓게 잡히는 것으로 보이므로(추론: 같은 API의 판례 검색이 낱말 단위였고, 검색어와 거리가 먼 법령명이 앞에 나옴) `children[].content`를 정규식으로 걸러낸다.
 - **새 type 값·옵션 값을 알아내는 방법 (2026-10-17 Aside에서 검증)**: Aside에는 `browser_network_requests`에 해당하는 도구가 없으므로 페이지의 `fetch`를 감싼다. 엘박스 앱은 `fetch`에 **`Request` 객체**를 넘기므로 `init.body`가 비어 있다. `input instanceof Request`이면 `input.clone().text()`로 본문을 읽어야 한다(처음에 `init.body`만 읽어 본문이 null로 잡혔다). 절차는 ① `/task/{id}` 결과 페이지에서 `p1.evaluate`로 `window.fetch`를 감싸 `gw/research`로 가는 요청의 주소와 본문을 `window.__lboxReq` 배열에 모은다 ② 결과 탭 버튼을 JS `click()`으로 누른다(탭 이름이 왼쪽 메뉴에도 있으면 마지막 요소가 결과 탭이다) ③ 3~4초 뒤 배열을 읽는다. 이미 한 번 불러온 탭은 다시 눌러도 요청이 나가지 않을 수 있다(2026-10-17 판례·법률칼럼 탭에서 요청이 잡히지 않음). `XMLHttpRequest`는 쓰지 않았다.
 - **검색은 구문 검색이 아니다.** 낱말 단위로 넓게 잡히므로, 결과를 페이지 안에서 정규식으로 걸러 관련 건만 반환한다 (snippet에 핵심어가 실제로 든 것만). 주석·실무서는 수록 도서가 한정되어 있어(형법·민법·상법·민사집행법·헌법론 등) 특별법 조문 해설은 없을 수 있다.
-- **판결 전문**: `https://lbox.kr/case/[법원명 공백 없이]/[사건번호]`로 직접 진입 (예: `/case/대법원/2018도7709`). 법원명에 띄어쓰기를 넣으면 404. 진입 후 `p1.evaluate`로 `document.body.innerText`를 가져와 `console.log`로 꺼낸다. 본문은 좌측 메뉴·작업 목록 뒤, 「새 작업」 앞에 있다.
+- **판결 전문**: `https://lbox.kr/case/[법원명 공백 없이]/[사건번호]`로 직접 진입 (예: `/case/대법원/2018도7709`). 법원명에 띄어쓰기를 넣으면 404. 진입 후 `p1.evaluate`로 `document.body.innerText`를 가져와 위 표의 「긴 문자열 저장」대로 파일로 저장한 뒤 Read로 읽는다. 본문은 좌측 메뉴·작업 목록 뒤, 「새 작업」 앞에 있다.
 - 판결 페이지 상단의 「상·하위 판결」에 1심·항소심·상고심 사건번호와 결과(항소기각·상고기각 등)가 있어 상하심을 바로 잇는다.
 - **UI로 검색해야 할 때**: 위 "UI 검색 절차(Aside)"를 따른다. Enter만으로는 제출되지 않았으므로(2026-09-09) 제출은 `제출` 버튼을 JS `click()`으로 누른다.
 - **사건번호 검색**: `PRECEDENT` 검색의 query에 사건번호(예: `2018도7709`)를 그대로 넣으면 1건으로 정확히 잡힌다.
@@ -225,7 +225,3 @@ const j = await r.json();   // j.count, j.result[]
 ## Playwright MCP 미로드 시 대처
 
 Aside가 없으면 법고을·엘박스는 Playwright로 대신하지 않는다(0단계). Aside도 없고 Playwright MCP 도구(`mcp__playwright__browser_navigate` 등)도 ToolSearch에서 검색되지 않으면, WebFetch/WebSearch를 대체 수단으로 사용하지 않는다. 사용자에게 "브라우저 MCP가 로드되지 않았습니다. `/mcp`에서 aside 또는 playwright 서버를 재연결해 주세요."라고 안내하고, 재연결 완료까지 브라우저 검색을 진행하지 않는다.
-
-## 검색 완료 후 브라우저 정리
-
-Aside든 Playwright든 브라우저를 사용한 검색이 끝나도 탭을 닫지 않는다. 사용자가 직접 관리한다.

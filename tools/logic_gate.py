@@ -193,7 +193,7 @@ def deny(reason):
                                              "permissionDecisionReason": "[논리 점검 게이트] " + reason +
                                              " 절차: 논증표 사용자 확인 → 교차 모델 검토 반영 → `py " + SELF +
                                              " check --file <원고>` → workspace/" + CHECK + " 표(| 번호 | 항목 | 위치 | 조치 |) 작성 → `py " +
-                                             SELF + " record --file <원고>`. 규칙: ${CLAUDE_PLUGIN_ROOT}/rules/writing.md 「설계」·「전체 점검」의 논리 점검."}},
+                                             self_path("recheck.py") + " --file <원고>`(네 검사를 함께 기록, ${CLAUDE_PLUGIN_ROOT}/rules/writing.md 게이트 11 3번). 규칙: ${CLAUDE_PLUGIN_ROOT}/rules/writing.md 「설계」·「전체 점검」의 논리 점검."}},
                      ensure_ascii=False))
     sys.exit(0)
 

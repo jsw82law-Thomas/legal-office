@@ -323,7 +323,8 @@ def block_reason(what, why):
     return ("[요지·본문 대조 게이트] " + what + " 저장 전에 요지(개요)·소결과 본문의 범죄명·결론을 대조한 기록이 있어야 한다. "
             + why + " ${CLAUDE_PLUGIN_ROOT}/rules/writing.md 「전체 점검」의 요지 대조 절차에 따라 `py " + SELF + " extract --file <원고>` 로 항목을 뽑고, "
             "workspace/" + CHECK_FILE + "(원고가 여럿이면 " + BASE + "_<원고 이름>.md) 표('" + HEADER + " 본문 위치 | 본문 결론 | 요지 결론 | 소결 결론 | 근거(판례·법령) | 일치 | 조치 |')를 "
-            "채워 불일치를 고친 뒤 `py " + SELF + " record --file <원고>` 로 기록한다. 원고를 고쳤으면 다시 대조·기록한다.")
+            "채워 불일치를 고친 뒤 `py " + self_path("recheck.py") + " --file <원고>` 로 네 검사를 함께 기록한다"
+            "(${CLAUDE_PLUGIN_ROOT}/rules/writing.md 게이트 11 3번). 원고를 고쳤으면 다시 대조·기록한다.")
 
 
 def check_text(case_dir, text, what):

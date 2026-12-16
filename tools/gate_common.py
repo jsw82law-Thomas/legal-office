@@ -124,6 +124,7 @@ def content_sha(text):
 def table_files(case_dir, base):
     """workspace/<base>.md 와 workspace/<base>_*.md (원고별 표)."""
     ws = os.path.join(case_dir, "workspace")
+    ws = glob.escape(ws)  # 사건 폴더 이름의 대괄호([민사] 등)를 검색 기호로 읽지 않게 한다(2026-12-16)
     return sorted(glob.glob(os.path.join(ws, base + ".md")) + glob.glob(os.path.join(ws, base + "_*.md")))
 
 
@@ -134,7 +135,7 @@ def table_file_for(case_dir, base, manuscript):
 
 
 def _record_re(mark):
-    return re.compile(re.escape(mark) + r"\s*([0-9a-f]{64})\s*\(([^,)]*)(?:,\s*([^,)]*))?(?:,\s*표\s*([0-9a-f]{12}))?\)")
+    return re.compile(re.escape(mark) + r"\s*([0-9a-f]{64})\s*\((.*?)(?:,\s*([^,]*?))?(?:,\s*표\s*([0-9a-f]{12}))?\)\s*-->")
 
 
 def record_lines(text, mark):

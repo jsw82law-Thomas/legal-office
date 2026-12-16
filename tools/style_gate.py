@@ -229,7 +229,8 @@ def style_block_reason(what):
     return ("[문체 게이트: 법률문서 층] 이 작업은 문체 유형이 '법률문서'로 기록되어 있어 meka-gwak 적용이 필요하다. "
             + what + " 의 지금 내용에 대한 '퇴고 후 재측정' 기록이 없다. 절차: ① 작성 중 style_check.py examples 로 "
             "같은 기능의 예문을 참고 ② 퇴고 전 원고를 보관하고 측정 ③ 양식·메카곽 기준으로 퇴고 ④ " + MEASURE_CMD +
-            " 로 재측정(퇴고 전 원고를 --before 로). 측정 뒤 원고를 고쳤으면 다시 잰다.")
+            " 로 재측정(퇴고 전 원고를 --before 로). 저장 직전에는 recheck.py 가 이 측정과 다른 세 검사를 함께 기록한다"
+            "(${CLAUDE_PLUGIN_ROOT}/rules/writing.md 게이트 11 3번). 측정 뒤 원고를 고쳤으면 다시 잰다.")
 
 
 
@@ -471,7 +472,7 @@ def cmd_bash(data=None):
     if not mds:
         import glob
         for cd in case_dirs_in_command(cmd, cwd):
-            found = glob.glob(os.path.join(cd, "workspace", "_원고", "*.md"))
+            found = glob.glob(os.path.join(glob.escape(cd), "workspace", "_원고", "*.md"))
             if not found:
                 # 2026-11-19: 원고를 특정할 수 없으면 전에는 검사 없이 통과했다(시험 G1-5). 사건 폴더의 한글 생성인데
                 # 원고 인자도 _원고 폴더의 원고도 없으면 재측정 기록을 확인할 수 없으므로 막는다.

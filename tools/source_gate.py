@@ -186,8 +186,8 @@ def deny(why):
         + "(원고가 여럿이면 " + BASE + "_<원고 이름>.md)에 서면에 옮긴 금액·날짜·이름·조항 문언·인용을 전처리 텍스트(_text)와 "
         "원본 쪽 그림(`preprocess.py <사건> --page <자료 ID> <쪽>`)으로 대조해 표 '" + HEADER +
         " 전처리 텍스트 | 대조 원본 | 일치 여부 | 조치 |'에 항목별로 기재하고(불일치 행은 조치 기재), "
-        "대조할 사실 기재가 없으면 줄 맨 앞에 '대조 항목 없음: {사유}' 한 줄을 기재한 뒤, `py " + SELF +
-        " record --file <원고>`로 원고 내용을 기록한다. 원고를 고쳤으면 다시 대조하고 기록한다."
+        "대조할 사실 기재가 없으면 줄 맨 앞에 '대조 항목 없음: {사유}' 한 줄을 기재한 뒤, `py " + self_path("recheck.py") +
+        " --file <원고>`로 네 검사를 함께 기록한다(${CLAUDE_PLUGIN_ROOT}/rules/writing.md 게이트 11 3번). 원고를 고쳤으면 다시 대조하고 기록한다."
     )
     import json
     print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse",

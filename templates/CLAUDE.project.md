@@ -36,13 +36,13 @@
 - 사건 데이터는 이 작업 폴더의 `cases\` 아래에만 둔다. 플러그인 폴더는 수정하지 않는다.
 
 ## 아키텍처
-- **자료 검토 (2026-10-22 개편)**: 사건 자료는 이 PC의 파일을 직접 읽는다. 사건 폴더 `sources.json`(자료 목록, 큰 원본은 경로만)에 등록하고 플러그인 루트의 `tools/preprocess.py`로 쪽별 텍스트와 표·사진 쪽 확인용 PDF를 만든다. 스캔 쪽 텍스트는 `evidence-ocr` 스킬(PaddleOCR-VL)로 OCR해 원본 옆에 생긴 `<원본 이름.확장자>_final.md`에서 가져온다. OCR은 그 스킬로만 하고, 이 플러그인에는 OCR 도구가 없다. 조회는 위치 특정 → 낱말 검색 → 해당 쪽 텍스트 → 숫자·이름·인용·쪽 번호는 원본 쪽 그림 대조(`preprocess.py --page`). NotebookLM은 사용자가 지시할 때만 보조
+- **자료 검토 (2026-10-22 개편)**: 사건 자료는 이 PC의 파일을 직접 읽는다. 사건 폴더 `sources.json`(자료 목록, 큰 원본은 경로만)에 등록하고 플러그인 루트의 `tools/preprocess.py`로 쪽별 텍스트와 표·사진 쪽 확인용 PDF를 만든다. 스캔 쪽 텍스트는 `evidence-ocr` 스킬(PaddleOCR-VL)로 OCR해 원본 옆에 생긴 `<원본 이름.확장자>_final.md`에서 가져온다. OCR은 그 스킬로만 하고, 이 플러그인에는 OCR 도구가 없다. 조회는 위치 특정 → 낱말 검색 → 해당 쪽 텍스트 → 서면에 옮길 값의 원본 대조(스캔·사진의 글자와, 텍스트 PDF의 표 값·사람 이름은 `preprocess.py --page`로 꺼낸 원본 쪽 그림으로 본다). NotebookLM은 사용자가 지시할 때만 보조
 - **전략 참조**: 사건당 `strategy.md` 1개 파일. 쟁점별 유불리·승부처·무기·공백 등 전략적 판단만 기록
 - **공방 기록**: 사건당 `record.md` — 서면 연표·주장-반박 스레드·미반박 과제 (`사건정리` 스킬이 관리)
 - **서면 작성**: 메인 단일 컨텍스트 + 게이트 0~11. 자료 확인 원칙(상세화) 적용
 - **요지·본문 대조 (2026-10-02)**: 요지·개요가 있는 산출물은 저장 전에 요지·소결과 본문의 범죄명(쟁점)·결론을 양방향으로 대조하고, 근거 판례가 없는 착안은 지운다. 플러그인 루트의 `rules/writing.md` 게이트 8의2. 훅(`tools/summary_gate.py`)이 대조 기록(`workspace/04c_summary_match.md`)과 원고 해시가 없는 `output/` 쓰기·한글 생성을 막는다
 - **원본 대조**: 서면에 옮기는 금액·날짜·이름·문언·인용은 ① 전처리 텍스트와 대조하고 ② 스캔·사진에서 온 것과 텍스트 PDF의 표 값·사람 이름은 원본 쪽 그림으로 대조하며 ③ 그래도 판독되지 않을 때만 사용자 확인을 받고 ④ `workspace/04b_source_check.md`에 기록한다(게이트 10). 플러그인 훅 `source_gate.py`가 기록 없는 `output/` 쓰기를 막는다. 상세는 `rules/writing.md` "원본 대조 원칙"
-- **훅 강제**: 자료 확인(`nlm_gate.py`), 원본 대조(`source_gate.py`, 게이트 10), 문체 질문·측정(`style_gate.py`), 요지 대조(`summary_gate.py`), 논리 점검(`logic_gate.py`). 다섯을 플러그인 루트의 `tools/gates.py`가 한 번에 돌리고, 셸 명령으로 사건 `output/`에 쓰는 것도 막는다. 상세는 `rules/writing.md`·`rules/style.md`
+- **훅 강제**: 자료 확인(`nlm_gate.py`), 원본 대조(`source_gate.py`, 게이트 10), 문체 질문·측정(`style_gate.py`), 요지 대조(`summary_gate.py`), 논리 점검(`logic_gate.py`), 단계별 규칙 읽기(`rule_stage.py`). 여섯을 플러그인 루트의 `tools/gates.py`가 한 번에 돌리고, 셸 명령으로 사건 `output/`에 쓰는 것도 막는다. 상세는 `rules/writing.md`·`rules/style.md`
 
 ## 규칙 파일 참조
 
@@ -51,7 +51,7 @@
 | 트리거 조건 | 반드시 Read할 파일 |
 |------------|-------------------|
 | 판례·법령 검색 작업 시 | `rules/search.md` (법고을·엘박스 등 브라우저로 조회할 때는 `rules/search_browser.md`도) |
-| 서면 작성 작업 시 (strategy.md가 없으면 구축부터 제안) | `rules/writing.md`, `rules/writing_rules.md`, `rules/strategy.md` |
+| 서면 작성 작업 시 (strategy.md가 없으면 구축부터 제안) | `rules/writing.md`(한꺼번에 읽지 않고 플러그인 루트의 `tools/rule_stage.py <단계>`를 `py`로 실행해 단계마다 꺼내 읽는다. 시작할 때 `공통`, 이어서 `준비`. 스킬 없이 쓰는 문서는 `준비` 대신 `설계`), `rules/writing_rules.md`, `rules/strategy.md` |
 | 문서 작성 요청 시(종류 불문)·윤문 시 | `rules/style.md` |
 | 사건 추가·폴더 생성·파일 전처리 시 | `rules/structure.md` |
 | 한글 파일을 만들거나 사용자가 수정한 한글 파일을 손볼 때 | `rules/hwpx.md` |

@@ -13,7 +13,7 @@
 | 스킬 | 설치점검, 플러그인업데이트, 사건생성, 사건정리, 사건요약, 양식저장, 서면검토, 판례검색, 준비서면작성, 형사변론작성, 고소장작성, 법률검토작성, 증인신문작성, notebooklm, court-draft(참조), _common(참조) |
 | 규칙 | rules/ — 게이트 11개(writing), 전략서(strategy), 공방 기록(record), 검색(search), 착안(angles), 고소장(criminal_complaint), 구조(structure), 스킬(skills), 스킬 목록(skill_list), hwpx |
 | MCP 서버 | korean-law(법제처 API), kordoc(한국 문서), aside(엘박스·법고을 판례 검색 브라우저), playwright(Aside를 쓸 수 없을 때 law.go.kr 예비 검색), notebooklm(플러그인 내장 서버, 보조) |
-| 훅 | Stop(답변 끝 문체 검사, 걸린 표현을 기록만 함), SessionStart(output style 확인·MCP 새 버전 알림·드라이브별 공통 규칙 동기화), UserPromptSubmit·PreToolUse(문체·원본 대조·자료 확인·요지 대조·논리 점검 게이트. `tools/gates.py`가 다섯을 한 번에 돌리고, 셸 명령으로 사건 output에 쓰는 것도 막는다), PreToolUse(파일 전달 전 문체 검사), PostToolUse(NotebookLM 질의 기록) |
+| 훅 | Stop(답변 끝 문체 검사, 걸린 표현을 기록만 함), SessionStart(output style 확인·MCP 새 버전 알림·드라이브별 공통 규칙 동기화·대화가 요약된 뒤 단계별 규칙을 다시 읽으라는 안내), UserPromptSubmit·PreToolUse(문체·단계별 규칙 읽기·원본 대조·자료 확인·요지 대조·논리 점검 게이트. `tools/gates.py`가 여섯을 한 번에 돌리고, 셸 명령으로 사건 output에 쓰는 것도 막는다), PreToolUse(파일 전달 전 문체 검사), PostToolUse(NotebookLM 질의 기록) |
 | 템플릿 | templates/CLAUDE.project.md — 작업 폴더용 프로젝트 지침 (설치점검 스킬이 생성) |
 
 ## 설치 (동료용)

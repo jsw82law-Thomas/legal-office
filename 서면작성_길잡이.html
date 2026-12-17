@@ -304,6 +304,7 @@ footer { font-size: 13px; color: var(--muted); border-top: 1px solid var(--line)
     <thead><tr><th>항목</th><th>내용</th></tr></thead>
     <tbody>
       <tr><td><b>첫 독자 점검 표</b></td><td>장·절 | 의도한 핵심 | 첫 독자가 읽은 주장 | 조치. 다시 써도 어긋나는 장·절은 맨 앞의 「결정하거나 보완하실 사항」에 올라오므로 직접 정하면 됩니다.</td></tr>
+      <tr><td><b>단계별 규칙 읽기</b></td><td>Claude가 이번 대화에서 읽은 단계별 규칙을 한 줄로 표시합니다. 그 단계의 규칙을 읽지 않으면 그 단계에서 새로 만드는 파일이 저장되지 않습니다. 읽은 규칙을 모두 지켰다는 뜻은 아니므로, 어긋난 곳이 보이면 말씀해 주세요.</td></tr>
       <tr><td><b>예고 문장 삭제 수</b></td><td>「이하에서 ~를 살펴보겠습니다」처럼 다음 내용을 알리기만 하는 문장을 몇 개 삭제했는지 삭제율과 함께 표시합니다.</td></tr>
       <tr><td><b>같은 기준을 적용한 곳</b></td><td>직접 수정하신 문장의 기준을 문서의 다른 곳에 적용했으면 그 위치를 한 줄로 알립니다.</td></tr>
     </tbody>
@@ -312,6 +313,7 @@ footer { font-size: 13px; color: var(--muted); border-top: 1px solid var(--line)
   <div class="cards">
     <div class="card" id="say-reader"><h3>첫 독자 점검</h3><div class="say"><span>첫 독자 점검 해줘</span><button class="copy" type="button">복사</button></div><p class="small">이미 넘긴 문서나 직접 수정하신 한글 파일도 점검합니다.</p></div>
     <div class="card" id="say-outline"><h3>구성안 다시 보기</h3><div class="say"><span>구성안 보여줘</span><button class="copy" type="button">복사</button></div><p class="small">규칙이 구성을 정해 둔 문서에서도 후보를 보여 줍니다.</p></div>
+    <div class="card" id="say-stage"><h3>단계별 규칙 보기</h3><div class="say"><span>점검 단계 규칙 보여줘</span><button class="copy" type="button">복사</button></div><p class="small">서면 작성 규칙 가운데 그 단계의 규칙만 보여 줍니다. 단계는 공통·준비·설계·작성·점검·저장·분할입니다.</p></div>
     <div class="card" id="say-variants"><h3>문장 후보 보기</h3><div class="say"><span>다른 안 보여줘</span><button class="copy" type="button">복사</button></div><p class="small">지적한 문장·문단을 방향이 다른 후보로 다시 써서 보여 줍니다.</p></div>
   </div>
   <h3 id="confirm-six">필요할 때만: 따로 승인을 구하는 다섯 가지</h3>

@@ -5,7 +5,7 @@ description: "고소장·고발장·고소대리의견서(고소인·고발인 �
 
 # 고소장 작성 스킬 (게이트 기반 단일 메인)
 
-공통 절차(게이트 0~11의 순서·할 일·통과 기준·기록 파일·사용자 확인)는 `${CLAUDE_PLUGIN_ROOT}/rules/writing.md`를 Read해 그대로 따른다. 이 파일에는 고소장·고소대리의견서에서 **다른 점만** 기재한다. 고발장도 이 스킬로 쓰며, 호칭(고발인·피고발인)·저장 이름·관할의 차이는 `${CLAUDE_PLUGIN_ROOT}/rules/criminal_complaint.md` 「3. 고발장」을 따른다. 함께 읽는 규칙은 `${CLAUDE_PLUGIN_ROOT}/rules/writing_rules.md`·`${CLAUDE_PLUGIN_ROOT}/rules/strategy.md`·`${CLAUDE_PLUGIN_ROOT}/rules/criminal_complaint.md`(**고소장 특수 규칙** — 피고소인 호칭, 관할 결정 절차. 반드시 Read).
+공통 절차(게이트 0~11의 순서·할 일·통과 기준·기록 파일·사용자 확인)는 `${CLAUDE_PLUGIN_ROOT}/rules/writing.md`를 그대로 따른다. 이 파일은 한꺼번에 읽지 않고 단계마다 꺼내 읽는다. 시작할 때 `py ${CLAUDE_PLUGIN_ROOT}/tools/rule_stage.py 공통`을, 이어서 같은 명령으로 `준비`를 읽고, 이후 단계는 출력 끝의 안내대로 읽는다. 이 파일에는 고소장·고소대리의견서에서 **다른 점만** 기재한다. 고발장도 이 스킬로 쓰며, 호칭(고발인·피고발인)·저장 이름·관할의 차이는 `${CLAUDE_PLUGIN_ROOT}/rules/criminal_complaint.md` 「3. 고발장」을 따른다. 함께 읽는 규칙은 `${CLAUDE_PLUGIN_ROOT}/rules/writing_rules.md`·`${CLAUDE_PLUGIN_ROOT}/rules/strategy.md`·`${CLAUDE_PLUGIN_ROOT}/rules/criminal_complaint.md`(**고소장 특수 규칙** — 피고소인 호칭, 관할 결정 절차. 반드시 Read).
 
 ## 이 스킬과 다른 서면 스킬의 차이
 

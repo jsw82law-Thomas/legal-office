@@ -5,7 +5,7 @@ description: "민사·형사·분쟁 전 사안의 법률검토의견서를 게�
 
 # 법률검토작성 스킬 (게이트 기반 단일 메인)
 
-공통 절차(게이트 0~11의 순서·할 일·통과 기준·기록 파일·사용자 확인)는 `${CLAUDE_PLUGIN_ROOT}/rules/writing.md`를 Read해 그대로 따른다. 이 파일에는 법률검토의견서에서 **다른 점만** 기재한다. 함께 읽는 규칙은 `${CLAUDE_PLUGIN_ROOT}/rules/writing_rules.md`·`${CLAUDE_PLUGIN_ROOT}/rules/strategy.md`.
+공통 절차(게이트 0~11의 순서·할 일·통과 기준·기록 파일·사용자 확인)는 `${CLAUDE_PLUGIN_ROOT}/rules/writing.md`를 그대로 따른다. 이 파일은 한꺼번에 읽지 않고 단계마다 꺼내 읽는다. 시작할 때 `py ${CLAUDE_PLUGIN_ROOT}/tools/rule_stage.py 공통`을, 이어서 같은 명령으로 `준비`를 읽고, 이후 단계는 출력 끝의 안내대로 읽는다. 이 파일에는 법률검토의견서에서 **다른 점만** 기재한다. 함께 읽는 규칙은 `${CLAUDE_PLUGIN_ROOT}/rules/writing_rules.md`·`${CLAUDE_PLUGIN_ROOT}/rules/strategy.md`.
 
 ## 법률검토의 특수성 — 변호사 모드 ≠ 승소 모드
 

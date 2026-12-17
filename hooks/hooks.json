@@ -1,5 +1,5 @@
 {
-  "description": "세션 시작(startup·clear) 때 MCP 패키지 새 버전 알림, 문서 작성 전 문체 질문 강제, 기록 없는 사건 폴더 쓰기·한글 생성 차단(문체·원본 대조·자료 확인·요지 대조·논리 점검 다섯 게이트를 tools/gates.py가 한 프로세스로 돌린다), NotebookLM 원문 도구 사용 조건과 질의 기록, 드라이브별 공통 규칙(드라이브 최상위 CLAUDE.md) 적용 여부 확인·자동 동기화(tools/rules_sync.py)와 적용 드라이브의 답변 문체 기록(tools/stylecheck/stop_hook.py)·파일 전달 전 문체 검사(tools/stylecheck/deliver_hook.py)",
+  "description": "세션 시작(startup·clear) 때 MCP 패키지 새 버전 알림, 문서 작성 전 문체 질문 강제, 기록 없는 사건 폴더 쓰기·한글 생성 차단(문체·단계별 규칙 읽기·원본 대조·자료 확인·요지 대조·논리 점검 여섯 게이트를 tools/gates.py가 한 프로세스로 돌린다), 대화가 요약된 뒤 단계별 규칙을 다시 읽으라는 안내, NotebookLM 원문 도구 사용 조건과 질의 기록, 드라이브별 공통 규칙(드라이브 최상위 CLAUDE.md) 적용 여부 확인·자동 동기화(tools/rules_sync.py)와 적용 드라이브의 답변 문체 기록(tools/stylecheck/stop_hook.py)·파일 전달 전 문체 검사(tools/stylecheck/deliver_hook.py)",
   "hooks": {
     "Stop": [
       {
@@ -25,6 +25,16 @@
           {
             "type": "command",
             "command": "py \"${CLAUDE_PLUGIN_ROOT}/tools/gates.py\" reset",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "py \"${CLAUDE_PLUGIN_ROOT}/tools/gates.py\" compact",
             "timeout": 10
           }
         ]

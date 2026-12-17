@@ -1,12 +1,15 @@
 # -*- coding: utf-8 -*-
 """게이트 훅 디스패처 (2026-10-22).
 
-훅 설정(.claude/settings.json)이 이 파일 하나를 부르고, 이 파일이 다섯 게이트 모듈을 한 프로세스 안에서
+훅 설정(.claude/settings.json)이 이 파일 하나를 부르고, 이 파일이 게이트 모듈들을 한 프로세스 안에서
 차례로 부른다. 전에는 Write·Edit마다 파이썬 프로세스 5개, Bash마다 4개를 따로 띄워 호출마다 약 1초가 들었다.
 동작은 그대로다: 각 게이트가 차단(permissionDecision deny)을 내면 그 JSON을 그대로 출력하고 멈춘다
 (Claude Code는 가장 제한적인 결정을 따르므로 첫 차단으로 충분하다). 지시문(additionalContext)·기록은 모두 출력한다.
 
-    py gates.py write|bash|prompt|source|log|reset   (stdin: 훅 JSON)
+    py gates.py write|bash|prompt|source|log|reset|compact   (stdin: 훅 JSON)
+
+단계별 규칙 읽기(rule_stage.py, 2026-12-16)도 여기서 부른다. compact는 대화가 요약된 뒤(SessionStart의 compact) 읽은
+기록을 무효로 한다.
 
 게이트 오류 처리(2026-11-19 변경):
 - 게이트가 검사하는 작업(사건 폴더 workspace·output 쓰기, 사건 폴더의 한글·워드 생성 명령)에서 게이트 하나가
@@ -29,78 +32,50 @@ import sys
 import traceback
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from gate_common import setup_io, load_hook_input, HWPX_GEN, case_dirs_in_command  # noqa: E402
+from gate_common import (setup_io, load_hook_input, HWPX_GEN, case_dirs_in_command, resolve_path,  # noqa: E402
+                         shell_write_targets)
 
 setup_io()
 
 ORDER = {
-    "write": [("style_gate", "cmd_write"), ("source_gate", "cmd_write"), ("nlm_gate", "cmd_write"),
+    "write": [("style_gate", "cmd_write"), ("rule_stage", "cmd_write"), ("source_gate", "cmd_write"), ("nlm_gate", "cmd_write"),
               ("summary_gate", "cmd_write"), ("logic_gate", "cmd_write")],
     "bash": [("nlm_gate", "cmd_bash"), ("style_gate", "cmd_bash"), ("source_gate", "cmd_bash"),
-             ("summary_gate", "cmd_bash"), ("logic_gate", "cmd_bash")],
+             ("summary_gate", "cmd_bash"), ("logic_gate", "cmd_bash"), ("rule_stage", "cmd_bash")],
     "prompt": [("style_gate", "cmd_prompt")],
     "source": [("nlm_gate", "cmd_source")],
     "log": [("nlm_gate", "cmd_log")],
-    "reset": [("style_gate", "cmd_reset")],
+    "reset": [("style_gate", "cmd_reset"), ("rule_stage", "cmd_reset")],
+    "compact": [("rule_stage", "cmd_compact")],
 }
 DENY = '"permissionDecision": "deny"'
 
 # 셸 명령으로 사건 output/에 쓰는 우회 차단(2026-11-19 회귀 시험에서 발견: `cp`로 원고를 output에 복사하면
 # Write·Edit에 걸린 게이트를 거치지 않았다. 시험 G0-7~G0-11). 한글·워드 생성 명령(HWPX_GEN)은 각 게이트가 따로 본다.
 OUT_DIR = re.compile(r"/cases/[^/]+/output(?:/|$)", re.IGNORECASE)
-COPY_VERBS = {"cp", "mv", "copy", "move", "xcopy", "robocopy", "copy-item", "move-item", "cpi", "mi", "install", "rsync"}
-WRITE_VERBS = {"set-content", "add-content", "out-file", "tee", "tee-object", "new-item", "sc", "ac"}
-TOKEN = re.compile(r'"([^"]*)"|\'([^\']*)\'|(\S+)')
-SEG = re.compile(r"&&|\|\||[;|\n]")
-REDIRECT = re.compile(r"(?<![0-9&<>=-])>{1,2}\s*(\"[^\"]+\"|'[^']+'|[^\s;&|]+)")
 PY_WRITE = re.compile(r"shutil\.(?:copy|move)|write_text|write_bytes|open\([^)]*['\"][wa]")
 PATHLIKE = re.compile(r"[^\s\"'(),=]*output[\\/][^\s\"'(),]*")
 
 
-def _is_output(tok, cwd):
-    t = (tok or "").strip().strip("\"'")
-    if not t or t.startswith("-") or t.startswith("$"):
-        return False
-    t = os.path.expanduser(t)
-    p = os.path.abspath(os.path.join(cwd, t) if cwd else t).replace("\\", "/")
-    return bool(OUT_DIR.search(p))
+def _is_output(path):
+    return bool(OUT_DIR.search(path.replace("\\", "/")))
 
 
 def output_write_target(cmd, cwd):
     """명령이 사건 output/에 파일을 쓰면 그 대상 경로를, 아니면 None을 돌려준다. 읽기·다른 곳으로 복사는 막지 않는다."""
-    for m in REDIRECT.finditer(cmd):
-        if _is_output(m.group(1), cwd):
-            return m.group(1)
-    for seg in SEG.split(cmd):
-        toks = [a or b or c for a, b, c in TOKEN.findall(seg)]
-        if toks and toks[0].lower() == "sudo":
-            toks = toks[1:]
-        if not toks:
-            continue
-        verb, args = toks[0].lower(), toks[1:]
-        named = {}
-        for i, a in enumerate(args[:-1]):
-            if a.startswith("-"):
-                named[a.lower()] = args[i + 1]
-        pos = [a for i, a in enumerate(args) if not a.startswith("-") and not (i and args[i - 1].lower() in named)]
-        if verb in COPY_VERBS:
-            dest = named.get("-destination") or named.get("-dest") or (pos[-1] if pos else None)
-            if dest and _is_output(dest, cwd):
-                return dest
-        elif verb in WRITE_VERBS:
-            dest = named.get("-path") or named.get("-filepath") or named.get("-literalpath") or (pos[0] if pos else None)
-            if dest and _is_output(dest, cwd):
-                return dest
+    for p in shell_write_targets(cmd, cwd):
+        if _is_output(p):
+            return p
     if PY_WRITE.search(cmd):
         for p in PATHLIKE.findall(cmd):
-            if _is_output(p, cwd):
+            if _is_output(resolve_path(p, cwd)):
                 return p
     return None
 
 
 def output_write_deny(target):
     reason = ("[게이트 실행 창구] 사건 output/에는 셸 명령(복사·이동·리디렉션·파일 쓰기)으로 파일을 쓰지 않는다: %s. "
-              "원고는 Write 도구로 output/에 저장해 문체·원본 대조·자료 확인·요지 대조·논리 점검 게이트를 거치게 하고, "
+              "원고는 Write 도구로 output/에 저장해 문체·단계 규칙·원본 대조·자료 확인·요지 대조·논리 점검 게이트를 거치게 하고, "
               "한글·워드 파일은 생성 도구로 만든다. output/의 파일을 읽거나 다른 곳으로 복사하는 명령은 막지 않는다." % target)
     return json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
                                               "permissionDecisionReason": reason}}, ensure_ascii=False)
@@ -135,18 +110,22 @@ def main():
         return 0
     mode = sys.argv[1]
     data = load_hook_input()
+    if mode == "write":  # 상대 경로와 `..`가 든 경로도 모든 게이트가 같은 절대 경로로 본다(2026-12-16, 시험 G0-12)
+        ti = (data or {}).get("tool_input")
+        if isinstance(ti, dict) and ti.get("file_path"):
+            ti["file_path"] = resolve_path(ti["file_path"], data.get("cwd") or "")
     if mode == "bash":
         cmd = ((data or {}).get("tool_input") or {}).get("command") or ""
-        if not HWPX_GEN.search(cmd):
-            try:
-                target = output_write_target(cmd, (data or {}).get("cwd") or "")
-            except Exception as e:  # 판별 오류로 무관한 명령이 막히지 않게 한다
-                sys.stderr.write("output 쓰기 판별 오류: %r\n" % e)
-                target = None
-            if target:
-                sys.stdout.write(output_write_deny(target) + "\n")
-                sys.stdout.flush()
-                return 0
+        try:
+            target = output_write_target(cmd, (data or {}).get("cwd") or "")
+        except Exception as e:  # 판별 오류로 무관한 명령이 막히지 않게 한다
+            sys.stderr.write("output 쓰기 판별 오류: %r\n" % e)
+            target = None
+        # 생성한 한글 파일을 output/으로 옮기는 명령은 각 게이트가 생성 명령으로 검사하므로 원고(.md)만 본다
+        if target and (not HWPX_GEN.search(cmd) or target.lower().endswith(".md")):
+            sys.stdout.write(output_write_deny(target) + "\n")
+            sys.stdout.flush()
+            return 0
     for mod_name, fn_name in ORDER[mode]:
         buf = io.StringIO()
         failed = None

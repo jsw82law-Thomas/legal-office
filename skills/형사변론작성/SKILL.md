@@ -5,7 +5,7 @@ description: "형사 변론요지서·변호인의견서를 게이트 0~11을 �
 
 # 형사변론작성 스킬 (게이트 기반 단일 메인)
 
-공통 절차(게이트 0~11의 순서·할 일·통과 기준·기록 파일·사용자 확인)는 `${CLAUDE_PLUGIN_ROOT}/rules/writing.md`를 Read해 그대로 따른다. 이 파일에는 형사 서면에서 **다른 점만** 기재한다. 함께 읽는 규칙은 `${CLAUDE_PLUGIN_ROOT}/rules/writing_rules.md`·`${CLAUDE_PLUGIN_ROOT}/rules/strategy.md`.
+공통 절차(게이트 0~11의 순서·할 일·통과 기준·기록 파일·사용자 확인)는 `${CLAUDE_PLUGIN_ROOT}/rules/writing.md`를 그대로 따른다. 이 파일은 한꺼번에 읽지 않고 단계마다 꺼내 읽는다. 시작할 때 `py ${CLAUDE_PLUGIN_ROOT}/tools/rule_stage.py 공통`을, 이어서 같은 명령으로 `준비`를 읽고, 이후 단계는 출력 끝의 안내대로 읽는다. 이 파일에는 형사 서면에서 **다른 점만** 기재한다. 함께 읽는 규칙은 `${CLAUDE_PLUGIN_ROOT}/rules/writing_rules.md`·`${CLAUDE_PLUGIN_ROOT}/rules/strategy.md`.
 
 ## 실행 모드 (서면 종류 결정)
 

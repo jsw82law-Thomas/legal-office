@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
-"""게이트 훅 다섯 개(style·source·nlm·summary·logic)가 함께 쓰는 것 (2026-10-22).
+"""게이트 훅(style·source·nlm·summary·logic·rule_stage)이 함께 쓰는 것 (2026-10-22).
 
 - setup_io(): stdout·stdin을 UTF-8로 한 번만 감싼다(디스패처가 여러 모듈을 불러도 겹겹이 감싸지 않게).
-- HWPX_GEN: 한글·워드 파일을 만드는 명령 이름. 네 게이트(style·nlm·summary·logic)가 같은 목록을 본다
+- HWPX_GEN: 한글·워드 파일을 만드는 명령 이름. 게이트들(style·nlm·source·summary·logic·rule_stage)이 같은 목록을 본다
   (전에는 게이트마다 달라 문체 재측정 게이트가 hwp_from_html 경로에 걸리지 않았다).
 - load_hook_input(): 훅 stdin JSON. 디스패처가 한 번 읽어 넘겨 주면 그것을 쓴다.
 - hook_session_id(): 훅 입력의 session_id, 없으면 Bash 도구 환경의 CLAUDE_CODE_SESSION_ID.
@@ -10,6 +10,7 @@
 - main_checkout(): git worktree 폴더를 본 저장소 폴더로 맞춘다(git에 올리지 않는 기록·자료의 위치를 정할 때).
 - self_path(): 안내문에 적을 스크립트 경로(플러그인이면 ${CLAUDE_PLUGIN_ROOT}/tools/, 아니면 프로젝트 ${CLAUDE_PLUGIN_ROOT}/tools/).
 - case_dirs_in_command(): 명령 문자열과 cwd에서 cases/<사건> 폴더를 찾는다.
+- resolve_path()·shell_write_targets(): 도구 입력의 경로를 절대 경로로 맞추고, 셸 명령이 쓰는 파일을 찾는다(2026-12-16).
 """
 import glob
 import hashlib
@@ -192,18 +193,92 @@ def find_record(case_dir, base, mark, text, table_check):
     return False, "이 원고 내용(해시)으로 대조를 기록한 적이 없다."
 
 
+def resolve_path(p, cwd=""):
+    """도구 입력의 경로를 절대 경로로 맞춘다(작업 폴더 기준, `..` 정리, Git Bash의 /c/ 표기 포함)."""
+    p = _norm_drive(os.path.expanduser((p or "").strip()))
+    return os.path.abspath(os.path.join(_norm_drive(cwd), p) if cwd else p)
+
+
 def case_dirs_in_command(cmd, cwd=""):
-    """명령·cwd에 적힌 cases/<사건> 폴더(실제 있는 것만)를 돌려준다."""
+    """명령·cwd에 적힌 cases/<사건> 폴더(실제 있는 것만)를 돌려준다.
+    사건 이름에 공백이 있을 수 있으므로 따옴표·경로 구분자까지를 먼저 보고, 그런 폴더가 없으면 첫 낱말까지만 본다
+    (2026-12-16: 공백이 있는 사건을 상대 경로로 실행하면 네 게이트가 모두 검사를 건너뛰었다. 시험 G0-13)."""
     out = set()
-    for blob in (cmd or "", cwd or ""):
-        for m in re.finditer(r"([A-Za-z]:)?[/\\][^\"'\n]*?[/\\]cases[/\\][^/\\\"'\n]+", blob.replace("\\", "/")):
-            c = _norm_drive(m.group(0)).rstrip("/")
-            if os.path.isdir(c):
+
+    def add(base, name):
+        for n in (name.rstrip(), name.split()[0] if name.split() else ""):
+            c = os.path.join(base, "cases", n)
+            if n and os.path.isdir(c):
                 out.add(os.path.abspath(c).replace("\\", "/"))
-    # 상대 경로(cases/사건명)는 프로젝트 루트 기준
-    root = project_root()
-    for m in re.finditer(r"(?<![\w/\\])cases[/\\]([^/\\\"'\s]+)", cmd or ""):
-        c = os.path.join(root, "cases", m.group(1))
-        if os.path.isdir(c):
-            out.add(os.path.abspath(c).replace("\\", "/"))
+                return
+
+    for blob in (cmd or "", cwd or ""):
+        for m in re.finditer(r"((?:[A-Za-z]:)?/(?:[^\"'\n]*?/)?)cases/([^/\"'\n]+)", blob.replace("\\", "/")):
+            add(_norm_drive(m.group(1)), m.group(2))
+    # 상대 경로(cases/사건명, ../cases/사건명)는 프로젝트 루트와 작업 폴더 기준
+    for m in re.finditer(r"(?<![\w/\\])((?:\.{1,2}[/\\])*)cases[/\\]([^/\\\"'\n]+)", cmd or ""):
+        for base in {project_root(), _norm_drive(cwd or "") or project_root()}:
+            add(os.path.join(base, m.group(1)), m.group(2))
+    return out
+
+
+# ---------------- 셸 명령이 쓰는 파일 ----------------
+# 2026-11-19 gates.py에 만든 판별을 옮기고 보완했다(2026-12-16): 작업 폴더 이동(cd), `1>`·`&>`, `sed -i`, 폴더로 복사.
+COPY_VERBS = {"cp", "mv", "copy", "move", "xcopy", "robocopy", "copy-item", "move-item", "cpi", "mi", "install", "rsync"}
+WRITE_VERBS = {"set-content", "add-content", "out-file", "tee", "tee-object", "new-item", "sc", "ac"}
+CD_VERBS = {"cd", "pushd", "chdir", "set-location", "sl"}
+TOKEN = re.compile(r'"([^"]*)"|\'([^\']*)\'|(\S+)')
+SEG = re.compile(r"&&|\|\||[;|\n]")
+REDIRECT = re.compile(r"(?:(?<![0-9&<>=-])|(?<![\w&<>=.-])1|&)>{1,2}\s*(\"[^\"]+\"|'[^']+'|[^\s;&|]+)")
+PY_OPEN = re.compile(r"open\(\s*[rf]*([\"'])([^\"'\n]+)\1\s*,\s*(?:mode\s*=\s*)?[\"'][wa]|"
+                     r"Path\(\s*[rf]*([\"'])([^\"'\n]+)\3\s*\)\.write_")
+HEREDOC = re.compile(r"^(?P<head>[^\n]*<<-?\s*[\"']?(?P<tag>\w+)[\"']?[^\n]*)\n.*?^\s*(?P=tag)\s*$", re.M | re.S)
+
+
+def strip_heredoc(cmd):
+    """heredoc 본문은 명령이 아니라 자료이므로 판별에서 제외한다. 본문을 셸이 실행하는 경우(bash <<EOF)는 남긴다."""
+    return HEREDOC.sub(lambda m: m.group(0) if re.match(r"\s*(?:\S*/)?(?:bash|sh|zsh|pwsh|powershell)\b", m.group("head"))
+                       else m.group("head"), cmd or "")
+
+
+def shell_write_targets(cmd, cwd=""):
+    """명령이 쓰는 파일의 절대 경로 목록(리디렉션, 복사·이동, 쓰기 명령, sed -i, 파이썬 open의 글자 그대로의 경로).
+    변수로 만든 경로는 알 수 없으므로 포함하지 않는다."""
+    out, here = [], cwd or ""
+
+    def add(tok):
+        t = (tok or "").strip().strip("\"'")
+        if t and not t.startswith(("-", "$")):
+            out.append(resolve_path(t, here))
+
+    for seg in SEG.split(strip_heredoc(cmd)):
+        for m in REDIRECT.finditer(seg):
+            add(m.group(1))
+        toks = [a or b or c for a, b, c in TOKEN.findall(REDIRECT.sub(" ", seg))]
+        if toks and toks[0].lower() == "sudo":
+            toks = toks[1:]
+        if not toks:
+            continue
+        verb, args = toks[0].lower(), toks[1:]
+        named = {a.lower(): args[i + 1] for i, a in enumerate(args[:-1]) if a.startswith("-")}
+        pos = [a for i, a in enumerate(args) if not a.startswith("-") and not (i and args[i - 1].lower() in named)]
+        plain = [a for a in args if not a.startswith("-")]
+        if verb in CD_VERBS:
+            if plain and not plain[0].startswith("$"):
+                here = resolve_path(plain[0], here)
+        elif verb in COPY_VERBS:
+            dest = named.get("-destination") or named.get("-dest") or (plain[-1] if plain else None)
+            if dest:
+                add(dest)
+                if not dest.startswith("$") and (dest.endswith(("/", "\\")) or os.path.isdir(resolve_path(dest, here))):
+                    for s in plain:
+                        if s != dest:
+                            add(dest.rstrip("/\\") + "/" + os.path.basename(s.rstrip("/\\")))
+        elif verb in WRITE_VERBS:
+            add(named.get("-path") or named.get("-filepath") or named.get("-literalpath") or (pos[0] if pos else None))
+        elif verb == "sed" and any(a.startswith("-i") or a == "--in-place" for a in args):
+            for a in plain:
+                add(a)
+    for m in PY_OPEN.finditer(cmd or ""):
+        add(m.group(2) or m.group(4))
     return out

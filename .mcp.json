@@ -11,7 +11,7 @@
     "kordoc": {
       "type": "stdio",
       "command": "${NPX_PATH:-npx}",
-      "args": ["-y", "kordoc@4.25.92", "mcp"]
+      "args": ["-y", "kordoc@4.25.95", "mcp"]
     },
     "playwright": {
       "type": "stdio",

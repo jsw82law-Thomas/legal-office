@@ -761,7 +761,7 @@ async def nlm_add_manifest(
 @_retry_on_auth_error
 async def nlm_create_notebook(title: str) -> str:
     """새 NotebookLM 노트북을 만든다(2026-10-18 도입). 사용자 승인 뒤에만 쓴다.
-    만든 뒤 사건 폴더의 notebook.json에 ID를 적는다(${CLAUDE_PLUGIN_ROOT}/rules/structure.md).
+    만든 뒤 사건 폴더의 notebook.json에 ID를 기재한다(${CLAUDE_PLUGIN_ROOT}/rules/notebooklm.md).
 
     Args:
         title: 노트북 이름

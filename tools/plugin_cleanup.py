@@ -5,7 +5,7 @@
 폐기 표시(.orphaned_at)만 붙은 채 남고, 설치 점검이 만든 작업 폴더의 CLAUDE.md는 옛 버전 폴더의 경로를 계속 가리킨다.
 그래서 새 버전의 첫 세션에서 다음을 한다.
   ① 작업 폴더(와 그 상위 폴더)의 CLAUDE.md에서 이 플러그인 경로의 버전 부분만 지금 버전으로 정정한다.
-  ② 같은 CLAUDE.md에 남은 옛 양식의 문구 네 곳(SPANS)만 지금 양식의 문구로 교체한다. 사용자가 추가한 내용은 그대로 둔다.
+  ② 같은 CLAUDE.md에 남은 옛 양식의 문구(SPANS)만 지금 양식의 문구로 교체한다. 사용자가 추가한 내용은 그대로 둔다.
   ③ 이 플러그인의 다른 버전 폴더 가운데 앱이 폐기 표시를 했고, 그 표시보다 먼저 시작된 Claude 세션이 하나도 실행 중이지 않은 것만 삭제한다.
      (앱은 실행 중에도 .in_use 표시를 남기지 않는 일이 있어 프로세스 시작 시각으로 판별한다.)
 옛 버전 폴더에 사용자가 만들거나 수정한 파일(사건 폴더 등)이 있으면 삭제하기 전에 사용자 폴더의
@@ -34,15 +34,21 @@ SPANS = [
     re.compile(r"(스캔 쪽 텍스트는 )([^`\r\n]{0,40})(`evidence-ocr`)"),
     # writing.md를 한꺼번에 읽지 않고 단계마다 꺼내 읽게 하는 안내(2026-12-17). 옛 양식에는 이 자리에 문구가 없다.
     re.compile(r"(\| 서면 작성 작업 시 \([^)\r\n]*\) \| `rules/writing\.md`)([^|\r\n]*?)(, `rules/writing_rules\.md`)"),
+    # 새 규칙 파일 두 줄과 제출 서면의 추론 표시(2026-12-17). 옛 양식에는 이 자리에 문구가 없다.
+    re.compile(r"(\| `rules/angles\.md` \|)((?:\r?\n\|[^\r\n]*`rules/(?:cross_check|notebooklm)\.md` \|)*)(\r?\n\|)"),
+    re.compile(r'("~하지 않았음"으로 쓰지 않는다\.)((?:\r?\n- \*\*제출 서면의 표시 방식[^\r\n]*)?)(\r?\n- \*\*구분\*\*)'),
+    re.compile(r'(~로 보입니다\(추론\)"처럼 근거를 문장 안에 넣는다)((?:\(제출 서면은[^)\r\n]*\)[^)\r\n]*\))?)(\.)'),
 ]
 
 
 def refresh_spans(text, template):
     """SPANS에 해당하는 곳만 지금 양식의 문구로 교체한다. 지금 양식에 같은 자리가 없으면 손대지 않는다."""
+    nl = "\r\n" if "\r\n" in text else "\n"  # 여러 줄을 넣을 때 작업 폴더 파일의 줄바꿈을 따른다
     for rx in SPANS:
         now = rx.search(template)
         if now:
-            text = rx.sub(lambda m: m.group(1) + now.group(2) + m.group(3), text)
+            part = re.sub(r"\r?\n", lambda _m: nl, now.group(2))
+            text = rx.sub(lambda m: m.group(1) + part + m.group(3), text)
     return text
 
 

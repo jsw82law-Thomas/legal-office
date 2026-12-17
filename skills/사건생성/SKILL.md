@@ -29,7 +29,7 @@ allowed-tools: Read, Write, Glob, Bash, AskUserQuestion
    - input\ 아래: `py "${CLAUDE_PLUGIN_ROOT}/tools/preprocess.py" "cases\[사건명]"`
    - 바깥 원본: `py "${CLAUDE_PLUGIN_ROOT}/tools/preprocess.py" "cases\[사건명]" --add <파일|폴더> --group 수사기록`
    - 스캔 PDF가 수백 쪽이 넘으면 백그라운드로 돌리고, 끝나면 `--status`로 확인해 표·사진 확인용 PDF 위치를 알린다.
-4. NotebookLM은 사용자가 지시할 때만 보조로 연결한다(structure.md '(보조) NotebookLM 노트북 연결').
+4. NotebookLM은 사용자가 지시할 때만 보조로 연결한다(`${CLAUDE_PLUGIN_ROOT}/rules/notebooklm.md`).
 
 ### 3단계: 후속 작업 제안 (AskUserQuestion)
 사건 폴더 생성 완료를 보고하고, 다음 중 무엇을 이어서 할지 묻는다:

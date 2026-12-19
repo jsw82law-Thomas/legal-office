@@ -13,7 +13,7 @@ allowed-tools: mcp__korean-law__search_decisions, mcp__korean-law__get_decision_
 
 사용자의 요청을 분석하여 적절한 검색 도구를 선택하고, 결과를 법률 서면에 바로 활용 가능한 형태로 정리한다.
 
-**검색 절차는 `${CLAUDE_PLUGIN_ROOT}/rules/search.md`가 단일 기준이다(브라우저 조회 절차는 `${CLAUDE_PLUGIN_ROOT}/rules/search_browser.md`).** 시작 전에 반드시 Read하고 그대로 따른다(여기에 절차를 다시 기재하지 않는다, 2026-10-22). 요지만 기재하면: 판례 검색·법리 연구는 **1차 = korean-law API + 엘박스(둘 다 필수)**, **2차 = 법고을(1차 결과가 부족할 때 보충)**이다(2026-11-24). API 결과가 충분해 보여도 엘박스 검색을 생략하지 않는다. 법령 조문 확인은 API 단독(부족 시 law.go.kr). 엘박스·법고을은 Aside 전용이고, Aside를 못 쓰면 결과에 미실행 표시를 남긴다. 서면에 인용할 핵심 판례는 `cite_check`로 폐기·변경 여부를 검증한다.
+**검색 절차는 `${CLAUDE_PLUGIN_ROOT}/rules/search.md`가 단일 기준이다(브라우저 조회 절차는 `${CLAUDE_PLUGIN_ROOT}/rules/search_browser.md`).** 시작 전에 반드시 Read하고 그대로 따른다(여기에 절차를 다시 기재하지 않는다). 요지만 기재하면: 판례 검색·법리 연구는 **1차 = korean-law API + 엘박스(둘 다 필수)**, **2차 = 법고을(1차 결과가 부족할 때 보충)**이다. API 결과가 충분해 보여도 엘박스 검색을 생략하지 않는다. 법령 조문 확인은 API 단독(부족 시 law.go.kr). 엘박스·법고을은 Aside 전용이고, Aside를 못 쓰면 결과에 미실행 표시를 남긴다. 서면에 인용할 핵심 판례는 `cite_check`로 폐기·변경 여부를 검증한다.
 
 ## 처리 절차
 
@@ -95,7 +95,7 @@ allowed-tools: mcp__korean-law__search_decisions, mcp__korean-law__get_decision_
 3. **서면 활용 관점** 유지: 단순 나열이 아닌, 현재 사건에서의 활용 방안 제시
 4. **모호한 결과**: 직접 링크를 제공하고 수동 확인을 안내한다
 5. **법령 조문**: 현행 법령 기준으로 조문 번호·내용을 정확히 표기한다
-6. **엘박스 의무**: 판례 검색·법리 연구는 korean-law 다음 엘박스 검색을 생략하지 않는다(1차). 법고을(2차)은 1차 결과가 부족할 때 검색한다. 「판례를 찾지 못하였다」는 korean-law·엘박스·법고을을 모두 검색한 뒤에만 기재한다.
+6. **판례 부존재 기재**: 「판례를 찾지 못하였다」는 korean-law·엘박스·법고을을 모두 검색한 뒤에만 기재한다.
 7. **서면 작성 중에는 승인 뒤에만**: 새 판례 검색은 `${CLAUDE_PLUGIN_ROOT}/rules/writing.md` 「판례 검색 승인 원칙」을 따른다.
 
 ## 호출 예시

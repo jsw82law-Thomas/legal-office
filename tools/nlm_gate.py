@@ -157,7 +157,7 @@ def sources(case_dir):
         return []
 
 
-# 2026-12-19: 의뢰인 메모·진술서를 문장마다 자료와 대조한 표(${CLAUDE_PLUGIN_ROOT}/rules/writing.md 게이트 2 제5항). 가상 서면 시험에서
+# 2026-12-19: 의뢰인 메모·진술서를 문장마다 자료와 대조한 표(${CLAUDE_PLUGIN_ROOT}/rules/writing.md 게이트 2 제6항). 가상 서면 시험에서
 # 금액만 대조하고 날짜가 틀린 의뢰인 진술(「5월 30일에 5억 다 보냈다」, 실제로는 이틀에 나누어 송금)을 보고하지 않았다.
 # 자료 이름이나 경로에 「의뢰인」이 있으면 그 자료를 의뢰인 진술로 본다.
 CLIENT = re.compile(r"의뢰인")
@@ -200,7 +200,7 @@ def local_verdict(case_dir, srcs):
     client = [s.get("id", "?") for s in srcs if CLIENT.search("%s %s" % (s.get("title") or "", s.get("path") or ""))]
     if client and rows is not None and not client_table_ok(case_dir):
         why.append("의뢰인 진술 자료(%s)가 있는데 workspace/%s에 의뢰인 진술 대조표가 없다. 진술을 한 문장씩 나누어 "
-                   "날짜·금액·횟수·사람·행위를 자료와 대조한 표(%s 대조 자료 | 결과 |)를 둔다(게이트 2 제5항)"
+                   "날짜·금액·횟수·사람·행위를 자료와 대조한 표(%s 대조 자료 | 결과 |)를 둔다(게이트 2 제6항)"
                    % (", ".join(client[:3]), AUDIT, CLIENT_HEAD))
     return (not why), "; ".join(why)
 

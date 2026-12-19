@@ -19,7 +19,7 @@ description: "고소장·고발장·고소대리의견서(고소인·고발인 �
 
 ## 실행 순서 추가 단계
 
-공통 순서의 게이트 0 뒤에 **관할 확정**(관할 수사기관 확정)이 추가된다. 게이트 1의 산출은 `00_charges.md`이다. 게이트 3의 산출은 결합형이면 `02_prior_disposition.md`, 단독형이면 `02_opposing.md`이다.
+공통 순서의 게이트 0 뒤에 **관할 확정**(관할 수사기관 확정)이 추가된다.
 
 ## 게이트 0 — 특수 관점
 
@@ -184,14 +184,3 @@ strategy.md §1 쟁점 전략표에 **죄목별 구성요건 쟁점**이 식별�
 ```
 
 저장: `output/고소장_[YYYY-MM-DD].md`(고발장은 `output/고발장_[YYYY-MM-DD].md`), 결합형은 `output/고소장_및_고소대리의견서_[YYYY-MM-DD].md`. 완료 보고에 유형(단독/결합형)·죄목·승부죄·관할·삭제율을 기재한다.
-
-## 핵심 규칙 요약
-
-1. 파이프라인 서브에이전트 금지. 메인 단일 컨텍스트.
-2. 온디맨드 프로브만 허용(리턴 1,000자 이내).
-3. 게이트 0~11과 관할 확정을 모두 통과하기 전 저장 불가.
-4. 관할 경찰서는 사용자 확인 필수(LLM 추정 금지).
-5. 상대방 호칭은 "피고소인" 통일(조사 정확성 포함).
-6. 죄목별 구성요건 포섭 — 모든 승부죄에 대해 증거→논리→구성요건 충족 3단 고리.
-7. 즉시 갱신 원칙: strategy.md 즉시 갱신.
-8. `${CLAUDE_PLUGIN_ROOT}/rules/writing.md`·`${CLAUDE_PLUGIN_ROOT}/rules/writing_rules.md`·`${CLAUDE_PLUGIN_ROOT}/rules/strategy.md`·`${CLAUDE_PLUGIN_ROOT}/rules/criminal_complaint.md` 전수 준수. 자료 확인 원칙(상세화) 적용.

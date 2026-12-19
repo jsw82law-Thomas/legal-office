@@ -5,11 +5,7 @@ description: "사건 templates 폴더의 샘플 서면을 분석하여 스타일
 
 # 양식 저장 스킬 (스타일 분석 전용)
 
-사건 폴더의 `templates/`에 있는 샘플 서면 파일을 분석하여 **스타일 분석 결과**(번호 체계·어투·대표 예문·인용 형식 등)를 `cases/[사건명]/templates/_style_analysis.md`에 저장한다.
-
-## 이 스킬의 자리매김
-
-사건 templates 폴더의 샘플 서면을 **스타일 분석**해 `cases/[사건명]/templates/_style_analysis.md`에 저장한다(서면 작성 스타일 mimicry용). 샘플의 서식(style_map 등)을 뽑아 자동 변환에 쓰던 기능은 2026-04-20에 폐지되었고, 한글 파일 생성은 `${CLAUDE_PLUGIN_ROOT}/rules/hwpx.md`를 따른다.
+사건 폴더의 `templates/`에 있는 샘플 서면 파일을 분석하여 **스타일 분석 결과**(번호 체계·어투·대표 예문·인용 형식 등)를 `cases/[사건명]/templates/_style_analysis.md`에 저장한다(서면 작성 스타일 mimicry용). 한글 파일 생성은 `${CLAUDE_PLUGIN_ROOT}/rules/hwpx.md`를 따른다.
 
 ## 트리거
 
@@ -49,10 +45,10 @@ cases/[사건명]/templates/
 
 ### Step 1: 샘플 파일 텍스트 추출
 
-샘플은 사건 자료가 아니므로 `sources.json`에 등록하지 않는다(등록하면 자료 수가 늘어 게이트 2 점검표를 그만큼 더 채워야 한다. 2026-10-22). 글자만 뽑는다.
+샘플은 사건 자료가 아니므로 `sources.json`에 등록하지 않는다. 글자만 뽑는다.
 
 - HWPX·HWP·PDF·DOCX: kordoc `parse_document`(파일 경로, `keep_layout_tables: true`)로 마크다운 텍스트를 받는다. 결과가 길면 `cases/[사건명]/templates/_extract_[파일명].md`에 저장해 두고 읽는다.
-- PDF만 있는데 kordoc이 안 되면 pymupdf(`import pymupdf; [p.get_text() for p in pymupdf.open(path)]`)로 쪽별 텍스트를 뽑는다. 스캔 PDF면 `${CLAUDE_PLUGIN_ROOT}/tools/ocr/README.md`의 순서로 OCR한다.
+- PDF만 있는데 kordoc이 안 되면 pymupdf(`import pymupdf; [p.get_text() for p in pymupdf.open(path)]`)로 쪽별 텍스트를 뽑는다. 스캔 PDF면 `evidence-ocr` 스킬로 OCR한다.
 - 겉모습 분석(Step 3의 12번)은 PDF를 pymupdf로 span 단위로 읽는다.
 
 ### Step 2: 분석 기준 숙지
@@ -196,7 +192,7 @@ cases/[사건명]/templates/
 3. 위 Step 1~5 재실행
 4. 떼어 둔 '사용자 지적 사항' 절을 새 파일 끝에 그대로 붙인다.
 
-## 사용자 지적 사항 누적 (2026-10-16)
+## 사용자 지적 사항 누적
 
 이 양식으로 쓴 결과물에 사용자가 문장·제목·겉모습·범위·절차를 지적하면, 그 내용을 `_style_analysis.md` 끝의 '사용자 지적 사항 — 반복 금지' 절에 지적한 말과 함께 바로 추가한다. 서면 작성 스킬은 양식 로드 단계에서 이 파일을 읽으므로, 다음 단계부터 같은 지적이 반복되지 않는다.
 
@@ -204,7 +200,6 @@ cases/[사건명]/templates/
 
 ## 핵심 규칙
 
-1. **입력은 샘플 서면 텍스트만**: HWPX 구조 분석(style_map 등)은 더 이상 수행 안 함.
+1. **입력은 샘플 서면 텍스트만**: HWPX 구조 분석(style_map 등)은 수행하지 않음.
 2. **출력은 `_style_analysis.md` 1개 파일**: `_system/templates/` 폴더 생성·수정 없음.
-3. **원문 그대로 발췌**: 대표 예문은 요약·의역 금지. 원본 문장을 그대로 인용하고 출처 표기.
-4. **서면 작성 스킬과의 계약**: 이 스킬이 생성한 `_style_analysis.md`를 서면 작성 스킬의 양식 로드 단계(`${CLAUDE_PLUGIN_ROOT}/rules/writing.md`)가 Read하여 사용. 서면 작성 스킬은 더 이상 자체 분석 수행 안 함.
+3. **서면 작성 스킬과의 계약**: 이 스킬이 생성한 `_style_analysis.md`를 서면 작성 스킬의 양식 로드 단계(`${CLAUDE_PLUGIN_ROOT}/rules/writing.md`)가 Read하여 사용. 서면 작성 스킬은 자체 분석을 수행하지 않음.

@@ -142,12 +142,3 @@ description: "민사 준비서면을 게이트 0~11을 거쳐 메인이 단일 �
 
 - 저장: `output/준비서면_[YYYY-MM-DD].md`
 - 완료 보고에 기재할 것: 승부처(분량 %), 삭제율.
-
-## 핵심 규칙 요약
-
-1. 파이프라인 서브에이전트 금지. 메인 단일 컨텍스트 작성.
-2. 온디맨드 프로브만 허용(리턴 1,000자 이내).
-3. 게이트 0~11 전수 통과 전 저장 불가.
-4. 승부처 선언·아웃라인 사용자 체크포인트 필수.
-5. 즉시 갱신 원칙: 작성 중 새 무기·부족한 증거 발견 시 strategy.md 즉시 갱신.
-6. `${CLAUDE_PLUGIN_ROOT}/rules/writing.md`·`${CLAUDE_PLUGIN_ROOT}/rules/writing_rules.md`·`${CLAUDE_PLUGIN_ROOT}/rules/strategy.md` 전수 준수. 자료 확인 원칙(상세화) 적용.

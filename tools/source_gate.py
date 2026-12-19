@@ -215,6 +215,14 @@ def cmd_record(args):
         if not ok:
             print("기록 거부: " + why)
             sys.exit(1)
+        # 2026-12-19: strategy.md의 단정 문장도 확인한다. 가상 서면 시험에서 읽은 자료를 「기록에 없음」으로,
+        # 의뢰인 메모를 「…라고만 기재」로 잘못 기재한 문장이 서면 밖이라는 이유로 검사 없이 남았다.
+        sp = os.path.join(case_dir, "strategy.md")
+        if os.path.exists(sp):
+            ok, why, _ = claim_check.verdict(sp, open(sp, encoding="utf-8").read())
+            if not ok:
+                print("기록 거부(strategy.md): " + why)
+                sys.exit(1)
     ok, msg = append_record(table, MARK, path, text, block)
     print(msg)
     sys.exit(0 if ok else 1)

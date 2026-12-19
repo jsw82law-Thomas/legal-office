@@ -11,6 +11,12 @@
   전부·유일    모두·전액·뿐처럼 예외가 없다는 단정      → 「범위: …」
   기간·계산    겹침·선후·합계·일수를 판단한 문장       → 「계산: 날짜나 금액을 놓고 셈한 식과 결과」
   새 문장     결론 검증을 받은 원고에 없던 문장        → 「근거: 자료 ID와 쪽」
+  요약        요지 절의 문장과 각 절 첫 문장 중 사실 문장 → 「대조: 본문의 해당 문장과, 본문의 한정이 누락되지 않았는지」
+  진술 요약    인용 부호 없이 진술·증언을 요약한 문장  → 「원문: 자료 ID와 쪽, 원문 문구」
+2026-12-19 추가: 요약·진술 요약 두 구분과 strategy.md 검사. 가상 서면 시험에서 본문은 「답신 없음」이라고 한정한 거래를
+절 첫 문장에서 「승낙에 따라 정산」으로 기재하고, 「정확한 날짜와 금액은 기억나지 않습니다」라는 증언을 「세 번의 현금이
+쓰였다고 진술」로 요약했다. 서면 밖의 strategy.md에는 읽은 자료를 「기록에 없음」으로, 의뢰인 메모를 「…라고만 기재」로
+잘못 기재한 문장이 검사 없이 남았다. strategy.md는 표의 칸도 문장으로 뽑는다(--file strategy.md, 최종점검_strategy.md).
 
     py claim_check.py list  --file <원고>   최종점검 파일의 「단정 문장 확인」 표에 확인할 문장을 채운다(기재한 행은 그대로 둔다)
     py claim_check.py check --file <원고>   빈 행이 있는지 본다. 종료 코드 0 통과, 1 통과하지 못함
@@ -36,12 +42,15 @@ setup_io()
 HEAD = "## 단정 문장 확인"
 COLS = "| 번호 | 문장 | 구분 | 확인한 근거 | 결과 |"
 NEW = "새 문장"
-LABEL = {"없음": "범위", "전부·유일": "범위", "기간·계산": "계산", NEW: "근거"}
+LEAD = "요약"
+SPOKEN = "진술 요약"
+LABEL = {"없음": "범위", "전부·유일": "범위", "기간·계산": "계산", NEW: "근거", LEAD: "대조", SPOKEN: "원문"}
 QUOTE = re.compile(r'[“"][^”"\n]*[”"]|「[^」\n]*」|‘[^’\n]*’')
 PATTERNS = [
     ("없음", re.compile(r"[가-힣]지(?:는|도|조차)? ?않(?:았습니다|았고|았으며|았으므로|았음|습니다|음(?!을|이|은|에)|으며|고 있)"
                        r"|없(?:습니다|다\.|음(?!을|이|은|에)|고|으며|으므로|었습니다|었고|었으므로|었음)|아무런|전혀|일체")),
-    ("전부·유일", re.compile(r"뿐(?:이|입|임|만)|모두|전부|전액|유일|오직|매일|매번|어느 [가-힣]+도|(?:한 번|하나|한 건)도")),
+    ("전부·유일", re.compile(r"뿐(?:이|입|임|만)|모두|전부|전액|유일|오직|매일|매번|어느 [가-힣]+도|(?:한 번|하나|한 건)도"
+                           r"|(?:라고|이라고|으로|로)만 ")),
     ("기간·계산", re.compile(r"겹치|중첩|이중으로|합계|합산|더하면|더한|빼면|차액|\d+일(?:간|째|이 지난| 동안| 만에)"
                            r"|\d+(?:개월|년)(?:이 지난| 동안| 만에)|초과하|보다 (?:이르|빠르|늦|앞|많|적)")),
 ]
@@ -52,13 +61,26 @@ TAIL = re.compile(r"\s*[(\[][^()\[\]]*[)\]]\s*\.?$")
 SAID = re.compile(r"(?:주장|항변|반박)(?:합니다|하였습니다|하고 있습니다|함|하였음|할 수도 있습니다)$")
 CASELAW = re.compile(r"대법원|판시|원심|그 사안|이 판결")
 FACT = re.compile(r"\d|호증|첨부")
+SPOKE = re.compile(r"(?:진술|증언|자백|시인)(?:하였|했|하고 있|합니다|함)|(?:답|말)하였습니다")
+HEADING = re.compile(r"^(#{1,6})\s")
+# 「…」라고 (법정에서) 진술. 문장을 나눌 때 인용 안의 마침표에서 잘리면 닫는 부호만 남으므로 그것도 인용으로 본다.
+QUOTED_SAY = re.compile(r"(?:“”|[”\"」’])\s*(?:이라|라|하|이)?고\s*(?:[가-힣0-9.]+\s+){0,3}$")
+
+
+def spoken(q):
+    """인용 부호로 옮기지 않고 진술·증언을 요약한 부분이 있는가. 한 문장에 인용이 있어도 진술 동사 앞이 인용이 아니면 요약이다."""
+    return any(not QUOTED_SAY.search(q[:m.start()]) for m in SPOKE.finditer(q))
 SAME_LIMIT = 5  # 똑같은 근거를 이보다 많은 문장에 기재하면 형식적으로 채운 것으로 본다
 
 
-def sentences(text):
+def sentences(text, cells=False):
+    """문장 목록. cells이면 표의 칸도 문장으로 본다(strategy.md는 판단을 표에 기재한다)."""
     out = []
     for ln in text.replace("\r\n", "\n").split("\n"):
         s = ln.strip()
+        if cells and s.startswith("|") and not re.match(r"^\|[\s\-:|]+\|$", s):
+            out += [c.strip() for c in re.split(r"(?<!\\)\||<br>", s.strip("|")) if len(c.strip()) > 8]
+            continue
         if not s or s[0] in "#|>" or s.startswith("<!--"):
             continue
         s = re.sub(r"^(?:[-*○·]|\d+[.)]|[가-힣][.)])\s+", "", s).replace("**", "")
@@ -74,13 +96,45 @@ def ident(s):
     return hashlib.sha1(norm(s).encode("utf-8")).hexdigest()[:6]
 
 
-def kinds(s):
+def kinds(s, lead=False):
     q = QUOTE.sub("“”", s).rstrip(". ")
     q = TAIL.sub("", q).rstrip(". ")
     if SAID.search(q) or CASELAW.search(q):
         return []
-    q = JUDGMENT.sub("", q + ".")
-    return [k for k, rx in PATTERNS if rx.search(q)]
+    k = [k for k, rx in PATTERNS if rx.search(JUDGMENT.sub("", q + "."))]
+    if lead and FACT.search(s):
+        k.append(LEAD)
+    if spoken(q):
+        k.append(SPOKEN)
+    return k
+
+
+def leads(text):
+    """요지 절(summary_gate와 같은 제목 기준)의 문장과, 제목마다 그 아래 첫 문장. norm 값의 집합."""
+    from summary_gate import SUMMARY_HEAD
+    out, first, in_sum = set(), False, False
+    for ln in text.replace("\r\n", "\n").split("\n"):
+        s = ln.strip()
+        m = HEADING.match(s)
+        if m:
+            if len(m.group(1)) <= 2:
+                in_sum = bool(SUMMARY_HEAD.match(s))
+            first = len(m.group(1)) >= 2
+            continue
+        if not s or s[0] in "|>" or s.startswith("<!--"):
+            continue
+        ss = sentences(s)
+        if in_sum:
+            out.update(norm(x) for x in ss)
+        elif first and ss:
+            out.add(norm(ss[0]))
+        if ss:
+            first = False
+    return out
+
+
+def is_strategy(path):
+    return os.path.basename(path).lower() == "strategy.md"
 
 
 def is_new(s, old):
@@ -114,11 +168,13 @@ def read(p):
 
 def targets(path, text):
     """확인할 문장 [(번호, 문장, [구분])]. 같은 문장은 한 번만 넣는다."""
-    base = read(files(path)[1])
+    strat = is_strategy(path)
+    base = "" if strat else read(files(path)[1])
     old = {norm(s) for s in sentences(base)}
+    lead = set() if strat else leads(text)
     out, seen = [], set()
-    for s in sentences(text):
-        k = kinds(s)
+    for s in sentences(text, cells=strat):
+        k = kinds(s, norm(s) in lead)
         if base and is_new(s, old):
             k = k + [NEW]
         i = ident(s)
@@ -170,8 +226,9 @@ def verdict(path, text):
         if len(ids) > SAME_LIMIT:
             bad.append("똑같은 근거를 %d개 문장에 기재함(%s 등). 문장마다 따로 확인한다" % (len(ids), ids[0]))
     if bad:
-        return False, "확인하지 않은 단정 문장 %d건. %s%s `py %s list --file <원고>`로 표를 채운 뒤 문장마다 자료를 다시 보고 기재한다." % (
-            len(bad), " / ".join(bad[:5]), " …" if len(bad) > 5 else ".", self_path("claim_check.py")), len(want)
+        return False, "확인하지 않은 단정 문장 %d건. %s%s `py %s list --file %s`로 표를 채운 뒤 문장마다 자료를 다시 보고 기재한다." % (
+            len(bad), " / ".join(bad[:5]), " …" if len(bad) > 5 else ".", self_path("claim_check.py"),
+            "strategy.md" if is_strategy(path) else "<원고>"), len(want)
     return True, "", len(want)
 
 
@@ -181,7 +238,9 @@ def cmd_list(path, text):
     have = rows(cur)
     esc = lambda x: x.replace("|", "\\|")  # noqa: E731
     body = [HEAD, "", "결과는 「맞음」 또는 「대상 아님: 사유」. 확인한 근거에는 구분에 따라 「범위: 찾아본 자료와 반례 유무」, "
-            "「계산: 식과 결과」, 「근거: 자료 ID와 쪽」을 기재한다. 틀린 문장은 원고를 정정하고 다시 뽑는다.", "", COLS, "|---|---|---|---|---|"]
+            "「계산: 식과 결과」, 「근거: 자료 ID와 쪽」, 「대조: 본문의 해당 문장과 한정 누락 여부」, 「원문: 자료 ID와 쪽, 원문 문구」를 "
+            "기재한다. 거래·기록이 없다는 문장은 확인한 날짜의 행을 그대로 옮겨 기재한다. 틀린 문장은 원고를 정정하고 다시 뽑는다.",
+            "", COLS, "|---|---|---|---|---|"]
     todo = 0
     for i, s, k in want:
         r = have.get(i)

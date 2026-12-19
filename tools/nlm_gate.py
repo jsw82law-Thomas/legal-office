@@ -157,8 +157,35 @@ def sources(case_dir):
         return []
 
 
+# 2026-12-19: 의뢰인 메모·진술서를 문장마다 자료와 대조한 표(${CLAUDE_PLUGIN_ROOT}/rules/writing.md 게이트 2 제5항). 가상 서면 시험에서
+# 금액만 대조하고 날짜가 틀린 의뢰인 진술(「5월 30일에 5억 다 보냈다」, 실제로는 이틀에 나누어 송금)을 보고하지 않았다.
+# 자료 이름이나 경로에 「의뢰인」이 있으면 그 자료를 의뢰인 진술로 본다.
+CLIENT = re.compile(r"의뢰인")
+CLIENT_HEAD = "| 의뢰인 진술 |"
+
+
+def client_table_ok(case_dir):
+    """01_evidence_audit.md에 「| 의뢰인 진술 |」로 시작하는 표가 있고 데이터 행이 한 줄 이상인가."""
+    p = os.path.join(case_dir, "workspace", AUDIT)
+    if not os.path.exists(p):
+        return False
+    on, sep = False, re.compile(r"^\s*\|[\s\-:|]+\|\s*$")
+    for ln in open(p, encoding="utf-8").read().splitlines():
+        s = ln.strip()
+        if s.startswith(CLIENT_HEAD):
+            on = True
+            continue
+        if not s.startswith("|"):
+            on = False
+            continue
+        if on and not sep.match(s) and any(c.strip() for c in s.strip("|").split("|")):
+            return True
+    return False
+
+
 def local_verdict(case_dir, srcs):
-    """자료 직접 확인형 사건(sources.json): 모든 자료의 텍스트가 있고 증거 전수 점검표가 자료 수만큼 찼는가."""
+    """자료 직접 확인형 사건(sources.json): 모든 자료의 텍스트가 있고 증거 전수 점검표가 자료 수만큼 찼는가.
+    의뢰인 진술 자료가 있으면 그 진술을 자료와 대조한 표도 있는가."""
     why = []
     if not srcs:
         why.append("sources.json에 등록된 자료가 없다")
@@ -170,6 +197,11 @@ def local_verdict(case_dir, srcs):
         why.append("workspace/%s(증거 전수 점검, 게이트 2)가 없다" % AUDIT)
     elif rows < len(srcs):
         why.append("증거 전수 점검표 행 수 %d < 자료 수 %d" % (rows, len(srcs)))
+    client = [s.get("id", "?") for s in srcs if CLIENT.search("%s %s" % (s.get("title") or "", s.get("path") or ""))]
+    if client and rows is not None and not client_table_ok(case_dir):
+        why.append("의뢰인 진술 자료(%s)가 있는데 workspace/%s에 의뢰인 진술 대조표가 없다. 진술을 한 문장씩 나누어 "
+                   "날짜·금액·횟수·사람·행위를 자료와 대조한 표(%s 대조 자료 | 결과 |)를 둔다(게이트 2 제5항)"
+                   % (", ".join(client[:3]), AUDIT, CLIENT_HEAD))
     return (not why), "; ".join(why)
 
 

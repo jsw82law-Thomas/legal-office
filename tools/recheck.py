@@ -8,7 +8,7 @@
                   [--doc-type brief|opinion|…] [--lint-ok "사유"]
 
 동작
-  1. 대상 검사를 고른다: 원본 대조(sources.json·notebook.json 사건), 요지 대조(요지·개요 절이 있는 원고),
+  1. 대상 검사를 고른다: 원본 대조와 단정 문장 확인(sources.json·notebook.json 사건, claim_check.py), 요지 대조(요지·개요 절이 있는 원고),
      논리 점검(strategy.md에 logic_gate: on인 사건), 문체 재측정(세션의 문체 유형이 법률문서이거나 --domain을 지정한 때,
      세션에 문체 답이 없으면 전에 측정한 원고일 때).
   2. 표와 지적 조치를 먼저 모두 확인한다. 통과하지 못한 것이 있으면 전부 알리고 멈춘다(기록 없음).
@@ -29,6 +29,7 @@ import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import claim_check  # noqa: E402
 import logic_gate  # noqa: E402
 import source_gate  # noqa: E402
 import style_gate  # noqa: E402
@@ -148,6 +149,9 @@ def main():
         ok, why, _ = source_gate.table_check(src_tbl)
         if not ok:
             fail.append(("원본 대조", why))
+        ok, why, n_claim = claim_check.verdict(path, text)
+        if not ok:
+            fail.append(("단정 문장 확인", why))
     if use_sum:
         ok, why, _ = summary_gate.table_check(sum_tbl)
         if not ok:
@@ -226,6 +230,7 @@ def main():
         print(n)
     on = {s[0] for s in steps}
     print("| 검사 | 결과 |\n|---|---|")
+    print("| 단정 문장 확인 | %s |" % ("통과(%d문장)" % n_claim if use_src else "해당 없음"))
     for n in ("원본 대조", "요지 대조", "논리 점검", "문체 재측정"):
         print("| %s | %s |" % (n, "통과" if n in on else "해당 없음"))
     if not use_sty and marker is None:

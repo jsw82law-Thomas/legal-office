@@ -11,7 +11,8 @@
           .md 문서는 그 내용의 해시가 대조 기록에 있어야 하고, 그 밖의 문서는 대조 표만 확인한다.
   bash    (PreToolUse: Bash|PowerShell, gates.py 경유) 한글·워드 파일 생성 명령(gate_common.HWPX_GEN)도 원고 내용의
           기록을 요구한다. 원고는 명령 인자의 .md, 없으면 workspace/_원고/의 원고(2026-11-19 추가).
-  record  (Claude가 Bash로 실행) 대조 표가 통과 조건을 갖췄으면 원고 내용의 해시를 표 파일 끝에 기록한다.
+  record  (Claude가 Bash로 실행) 대조 표가 통과 조건을 갖췄고 단정 문장을 모두 확인했으면(claim_check.py) 원고 내용의
+          해시를 표 파일 끝에 기록한다.
             py source_gate.py record --file <원고.md>
           원고를 고치면 다시 대조하고 record 한다. 같은 표를 다른 원고에 그대로 쓰면 기록을 거부한다.
   check   (Claude가 Bash로 실행) 미리 확인한다.
@@ -187,7 +188,7 @@ def deny(why):
         "원본 쪽 그림(`preprocess.py <사건> --page <자료 ID> <쪽>`)으로 대조해 표 '" + HEADER +
         " 전처리 텍스트 | 대조 원본 | 일치 여부 | 조치 |'에 항목별로 기재하고(불일치 행은 조치 기재), "
         "대조할 사실 기재가 없으면 줄 맨 앞에 '대조 항목 없음: {사유}' 한 줄을 기재한 뒤, `py " + self_path("recheck.py") +
-        " --file <원고>`로 네 검사를 함께 기록한다(${CLAUDE_PLUGIN_ROOT}/rules/writing.md 게이트 11 3번). 원고를 고쳤으면 다시 대조하고 기록한다."
+        " --file <원고>`로 검사를 함께 기록한다(${CLAUDE_PLUGIN_ROOT}/rules/writing.md 게이트 11 3번). 원고를 고쳤으면 다시 대조하고 기록한다."
     )
     import json
     print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse",
@@ -207,7 +208,14 @@ def cmd_record(args):
     if not ok:
         print("기록 거부: " + why)
         sys.exit(1)
-    ok, msg = append_record(table, MARK, path, open(path, encoding="utf-8").read(), block)
+    text = open(path, encoding="utf-8").read()
+    if target(case_dir):  # 단정 문장마다 확인한 근거가 없으면 기록하지 않는다(2026-12-17, claim_check.py)
+        import claim_check
+        ok, why, _ = claim_check.verdict(path, text)
+        if not ok:
+            print("기록 거부: " + why)
+            sys.exit(1)
+    ok, msg = append_record(table, MARK, path, text, block)
     print(msg)
     sys.exit(0 if ok else 1)
 

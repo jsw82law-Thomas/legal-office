@@ -1,12 +1,3 @@
-# -*- coding: utf-8 -*-
-"""배포 플러그인(legal-office)을 최신으로 업데이트한다(2026-12-15). 배포본의 「플러그인업데이트」 스킬이 실행한다.
-
-순서: ① 마켓플레이스 목록 갱신 → ② 설치된 범위마다 플러그인 업데이트 → ③ 작업 폴더 CLAUDE.md의 경로와 옛 예문 정정.
-①만 하면 설치된 플러그인은 옛 버전 그대로이므로 반드시 ②까지 한다. 옛 버전 폴더는 지금 세션이 쓰고 있어 삭제하지 않고,
-Claude를 다시 연 뒤 첫 세션에서 plugin_cleanup.py가 삭제한다.
-
-사용: py plugin_update.py     마지막 줄에 「결과: 업데이트함 | 이미 최신 | 실패」를 출력한다.
-"""
 import json
 import os
 import shutil
@@ -22,7 +13,6 @@ def config_dir():
 
 
 def find_claude():
-    """실행 파일. 데스크톱 앱만 설치한 PC에는 claude 명령이 등록되어 있지 않으므로 세션이 알려 주는 경로를 먼저 쓴다."""
     p = os.environ.get("CLAUDE_CODE_EXECPATH")
     if p and os.path.isfile(p) and os.path.basename(p).lower().startswith("claude"):
         return p

@@ -1,6 +1,6 @@
 # 판례·법령 브라우저 조회 절차
 
-`${CLAUDE_PLUGIN_ROOT}/rules/search.md`의 검색 체계에 따라 엘박스·법고을·law.go.kr을 실제로 조회할 때만 이 파일을 읽는다(Gemini 노트북 경로에서 Aside 연결을 확인할 때는 0단계 A만). 검색 여부와 순서, 판례 검증 기준은 `${CLAUDE_PLUGIN_ROOT}/rules/search.md`가 정한다. 사이트 화면과 내부 주소는 달라질 수 있다(마지막 실접속 확인: 법고을·엘박스 2026-12-17, law.go.kr 2026-09-16).
+`${CLAUDE_PLUGIN_ROOT}/rules/search.md`의 검색 체계에 따라 엘박스·법고을·law.go.kr을 실제로 조회할 때만 이 파일을 읽는다(Gemini 노트북 경로에서 Aside 연결을 확인할 때는 0단계 A만). 검색 여부와 순서, 판례 검증 기준은 `${CLAUDE_PLUGIN_ROOT}/rules/search.md`가 정한다. 사이트 화면과 내부 주소는 달라질 수 있다(다르게 보이면 화면을 직접 확인한다).
 
 ## 브라우저 검색 플레이북 (엘박스·법고을은 Aside 전용, law.go.kr은 Aside 기본·Playwright 예비)
 
@@ -166,7 +166,7 @@ const j = await r.json();   // j.count, j.result[]
 
 | `type` 값 | 카테고리(결과 탭) | 추가로 보낼 값 | 결과 항목의 주요 필드 |
 |---|---|---|---|
-| `PRECEDENT` | 판례 | | `mainTitle`(법원·선고일·사건번호·죄명), `snippet`(`<b>` 강조 포함), `textSubInfo.id`(예: `대법원-2018도7709`), `textSubInfo.confirmed_info`(상급심 사건번호·결과) |
+| `PRECEDENT` | 판례 | | `mainTitle`(법원·선고일·사건번호·죄명), `snippet`(`<b>` 강조 포함), `textSubInfo.id`(예: `대법원-2020다12345`), `textSubInfo.confirmed_info`(상급심 사건번호·결과) |
 | `DECISION` | 결정례 | | `documentId`, `mainTitle`, `snippet`, `documentPageType`, `textSubInfo`, `isPdfViewer` |
 | `INTERPRETATION` | 유권해석 | | `documentId`, `mainTitle`, `snippet`, `documentPageType`, `textSubInfo`, `isPdfViewer` |
 | `SCHOLAR` | 주석·실무서 | `requiresCorrection:false` | `documentId`, `mainTitle`(절 제목), `snippet`, `textSubInfo`. 화면 탭이 쓰는 값. 예전 값 `COMMENTARY`도 시험한 검색어에서는 건수가 같았다 |
@@ -182,10 +182,10 @@ const j = await r.json();   // j.count, j.result[]
 - **검색 범위 값**: 법령·행정규칙·자치법규·내규·지침 탭에는 범위 단추가 세 개 있다. 첫째 단추(법령 탭은 「법령명」, 행정규칙은 「행정규칙명」, 자치법규는 「자치법규명」, 내규·지침은 「규정명」)가 기본값 `NAME`, 「조문제목·내용」이 `CONTENT`, 「별표·서식」이 `APPENDIX`다. 값은 위 표의 `options` 안 검색 유형 키(`statuteSearchType`·`statuteAdminSearchType`·`statuteOrdinSearchType`·`searchType`)에 넣는다. 같은 검색어로 `NAME`은 0건인데 `CONTENT`에서는 결과가 나온 일이 있다. `CONTENT` 결과의 `children[]`에는 맞은 조문이 `indexPath`(예: `본문 > 제7조`)와 `content`(조문 본문)로 들어 있어, 법령명을 모르고 조문 문언으로 찾을 때 쓴다. `CONTENT`도 판례 검색처럼 낱말 단위로 넓게 잡히는 것으로 보이므로(추론: 같은 API의 판례 검색이 낱말 단위이고, 검색어와 거리가 먼 법령명이 앞에 나온 일이 있음. 그 조문이 실제로 관련되는지는 확인하지 않음) `children[].content`를 정규식으로 걸러낸다.
 - **새 type 값·옵션 값을 알아내는 방법**: Aside에는 `browser_network_requests`에 해당하는 도구가 없으므로 페이지의 `fetch`를 감싼다. 엘박스 앱은 `fetch`에 **`Request` 객체**를 넘기므로 `init.body`가 비어 있다. `input instanceof Request`이면 `input.clone().text()`로 본문을 읽어야 한다. 절차는 ① `/task/{id}` 결과 페이지에서 `p1.evaluate`로 `window.fetch`를 감싸 `gw/research`로 가는 요청의 주소와 본문을 `window.__lboxReq` 배열에 모은다 ② 결과 탭 버튼을 JS `click()`으로 누른다(탭 이름이 왼쪽 메뉴에도 있으면 마지막 요소가 결과 탭이다) ③ 3~4초 뒤 배열을 읽는다. 이미 한 번 불러온 탭은 다시 눌러도 요청이 전송되지 않을 수 있다. `XMLHttpRequest`는 쓰지 않았다.
 - **검색은 구문 검색이 아니다.** 낱말 단위로 넓게 잡히므로, 결과를 페이지 안에서 정규식으로 걸러 관련 건만 반환한다 (snippet에 핵심어가 실제로 든 것만). 주석·실무서는 수록 도서가 한정되어 있어(형법·민법·상법·민사집행법·헌법론 등) 특별법 조문 해설은 없을 수 있다.
-- **판결 전문**: `https://lbox.kr/case/[법원명 공백 없이]/[사건번호]`로 직접 진입 (예: `/case/대법원/2018도7709`). 법원명에 띄어쓰기를 넣으면 404. 진입 후 `p1.evaluate`로 `document.body.innerText`를 가져와 위 표의 「긴 문자열 저장」대로 파일로 저장한 뒤 Read로 읽는다. 본문은 좌측 메뉴·작업 목록 뒤, 「새 작업」 앞에 있다.
+- **판결 전문**: `https://lbox.kr/case/[법원명 공백 없이]/[사건번호]`로 직접 진입 (예: `/case/대법원/2020다12345`). 법원명에 띄어쓰기를 넣으면 404. 진입 후 `p1.evaluate`로 `document.body.innerText`를 가져와 위 표의 「긴 문자열 저장」대로 파일로 저장한 뒤 Read로 읽는다. 본문은 좌측 메뉴·작업 목록 뒤, 「새 작업」 앞에 있다.
 - 판결 페이지 상단의 「상·하위 판결」에 1심·항소심·상고심 사건번호와 결과(항소기각·상고기각 등)가 있어 상하심을 바로 잇는다.
 - **UI로 검색해야 할 때**: 위 "UI 검색 절차(Aside)"를 따른다.
-- **사건번호 검색**: `PRECEDENT` 검색의 query에 사건번호(예: `2018도7709`)를 그대로 넣으면 1건으로 정확히 잡힌다.
+- **사건번호 검색**: `PRECEDENT` 검색의 query에 사건번호(예: `2020다12345`)를 그대로 넣으면 1건으로 정확히 잡힌다.
 - **검색 범위 전환**: 조문 문언으로 찾을 때는 처음부터 `CONTENT`로 API를 부른다. 화면에서는 「조문제목·내용」 단추(체크박스가 아니라 `role=radio` 단추)를 JS `click()`으로 누르면 바로 다시 검색된다
 
 #### ② law.go.kr — 법령 보충 전용, 로그인 불필요

@@ -1,35 +1,3 @@
-# -*- coding: utf-8 -*-
-"""
-요지(개요)·소결 ↔ 본문 대조 게이트 (2026-10-02).
-
-목적: 본문에서 검토한 범죄명이 요지에 누락되거나, 요지와 본문의 결론이 어긋나는 것을 막는다.
-요지는 글 전체의 핵심을 포괄해야 하고, 범죄 성립 검토에서 핵심은 범죄명과 결론이다.
-규칙 본문은 ${CLAUDE_PLUGIN_ROOT}/rules/writing.md 「전체 점검」의 요지 대조.
-
-동작
-  extract  (Claude가 Bash로 실행) 원고에서 요지 블록·본문 절·소결마다 나오는 범죄명(검토 항목)을
-           뽑아 대조용 목록과 '빠진 곳 후보'를 출력한다. 판단은 사람이(Claude가) 하고 결과를
-           workspace/04c_summary_match.md 표로 남긴다.
-             py summary_gate.py extract --file 원고.md [--terms 추가어1,추가어2]
-  record   (Claude가 Bash로 실행) 04c 표가 통과 조건을 갖췄는지 보고, 통과하면 그 원고 내용의
-           해시를 04c 끝에 적는다. 원고를 고치면 다시 extract → 표 갱신 → record 해야 한다.
-             py summary_gate.py record --file 원고.md
-  write    (PreToolUse: Write|Edit|MultiEdit) cases/<사건>/output/ 에 쓰는 .md 내용에 요지·개요
-           제목이 있으면, 그 내용의 해시가 04c 에 기록되어 있어야 허용한다.
-  bash     (PreToolUse: Bash|PowerShell) gen_*hwpx*.py 로 한글 파일을 만들 때, 인자로 준 원고(.md)에
-           요지·개요 제목이 있으면 그 해시가 04c 에 기록되어 있어야 한다. 원고 인자가 없으면
-           04c 가 통과 조건을 갖췄는지만 본다.
-  check    (Claude가 Bash로 실행) 미리 확인한다.
-             py summary_gate.py check --file 원고.md
-
-04c 통과 조건 (원고가 여럿이면 원고마다 04c_summary_match_<원고 이름>.md에 표를 따로 둔다)
-  - 2026-11-19: 기록 줄에 그때의 표 해시를 함께 남긴다. 저장할 때 표가 그 뒤 바뀌었으면 다시 record 해야 하고,
-    같은 표를 다른 원고에 그대로 쓰는 record는 거부한다(시험 G4-5: 원고A의 표로 원고B가 통과하던 결함).
-  - 표 머리글 "| 요지 항목 |" 과 데이터 행이 한 줄 이상 있다.
-  - '일치' 칸에 '불일치'가 적힌 행은 '조치' 칸이 비어 있지 않다.
-  - 요지가 없는 문서라면 "대조 항목 없음: {사유}" 한 줄로 대신한다.
-"""
-
 import argparse
 import datetime
 import hashlib
@@ -40,7 +8,7 @@ import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from gate_common import (setup_io, HWPX_GEN, load_hook_input, self_path, table_file_for,  # noqa: E402
+from gate_common import (setup_io, HWPX_GEN, load_hook_input, self_path, table_file_for,
                          append_record, find_record, table_files)
 
 setup_io()
@@ -50,24 +18,19 @@ CHECK_FILE = BASE + ".md"
 HEADER = "| 요지 항목 |"
 NONE_MARK = "대조 항목 없음"
 HASH_MARK = "<!-- 검증 원고 해시:"
-# 2026-11-19: 서면 스킬 원고(「## 1. 검토 범위와 결론」처럼 첫 절에 결론을 먼저 쓰는 양식)도 요지 절로 본다.
-# 규칙 시험(2026-11-18)에서 이 제목을 인식하지 못해 요지 대조 훅이 원고를 대상에서 놓쳤다.
 SUMMARY_HEAD = re.compile(r"(?m)^#{1,2}\s*(?:(?:\d+\.\s*)?[^\n]*(요지|개요|결론 요약|검토 결과)|1\.\s*[^\n]*결론)")
 SUMMARY_TITLE = re.compile(r"요지|개요|결론 요약|검토 결과")
 
 SELF = self_path("summary_gate.py")
 
-# 범죄 성립 검토에서 쓰는 검토 항목. '죄'로 끝나는 말은 아래 정규식으로도 잡는다.
 KNOWN = [
-    "공문서변조", "공문서위조", "허위공문서작성", "변조공문서행사", "위조공문서행사", "허위작성공문서행사",
-    "공용서류무효", "공용물건손상", "공인부정사용", "공인위조", "위계공무집행방해", "직권남용권리행사방해",
-    "직무유기", "사문서위조", "사문서변조", "위조사문서행사", "업무방해", "증거인멸", "공무상비밀누설",
+    "강제집행면탈", "공문서변조", "공문서위조", "명예훼손", "배임수재", "배임증재", "범인도피",
+    "변조공문서행사", "사문서변조", "사문서위조", "업무방해", "업무상배임", "업무상횡령", "위조공문서행사",
+    "위조사문서행사", "위증교사", "자격모용사문서작성", "재물손괴", "주거침입", "증거인멸", "컴퓨터등사용사기",
     "교사범", "방조범", "공동정범", "공범",
 ]
-ALIAS = {
-    "위계에 의한 공무집행방해": "위계공무집행방해",
-    "직권남용": "직권남용권리행사방해",
-}
+ALIAS = {"업무상 횡령": "업무상횡령", "업무상 배임": "업무상배임", "컴퓨터 등 사용사기": "컴퓨터등사용사기"}
+LEAD = re.compile(r"^(?:❍|[○●■□](?=[\s(]))")
 PARTICIPATION = {"교사범", "방조범", "공동정범"}
 CRIME_RE = re.compile(r"([가-힣]{2,})죄")
 GENERIC = {"범", "이", "그", "행사", "본", "해당", "동", "같은", "범"}
@@ -101,7 +64,6 @@ def terms_in(text, extra):
             continue
         if w not in found:
             found.append(w)
-    # 교사범·방조범·공동정범은 '공범' 한 항목으로 묶는다(요지는 보통 '공범'으로 줄여 쓴다)
     out = []
     for k in found:
         k = "공범" if k in PARTICIPATION else k
@@ -111,14 +73,12 @@ def terms_in(text, extra):
 
 
 def parse_blocks(md):
-    """요지 블록, 본문 절, 소결 블록을 뽑는다.
-    반환: summary=[(라벨, 텍스트)], sections=[(번호, 제목, 텍스트)], conclusions={번호: 텍스트}"""
     lines = md.replace("\r\n", "\n").split("\n")
     summary, sections, conclusions = [], [], {}
     top, top_title, sub, sub_title = "", "", "", ""
     in_summary = False
-    cur_block = None          # 요지 블록 [라벨, 텍스트]
-    cur_sec = None            # 본문 절 [번호, 제목, 텍스트]
+    cur_block = None
+    cur_sec = None
     in_concl = False
 
     def close_sec():
@@ -133,8 +93,6 @@ def parse_blocks(md):
             continue
         m1 = re.match(r"^#{1,2}\s+(\d+)\.\s*(.*)$", s)
         m2 = re.match(r"^#{2,3}\s+(\d+\)|[가-힣]\.)\s*(.*)$", s)
-        # 번호 없는 제목(「## 범죄사실의 요지」 등). 2026-11-19 회귀 시험: 저장 훅(SUMMARY_HEAD)은 이 제목을 요지로
-        # 인식하는데 추출은 번호 붙은 제목만 읽어, 요지 대조 표를 손으로 만들어야 했다.
         m0 = None if (m1 or m2) else re.match(r"^#{1,2}\s+(.+)$", s)
         if m0:
             close_sec()
@@ -161,27 +119,25 @@ def parse_blocks(md):
             continue
         body = re.sub(r"[+*]{2}", "", s)
         if in_summary:
-            if body.startswith("❍"):
-                lab = re.match(r"^❍\s*\(([^)]*)\)", body)
+            if LEAD.match(body):
+                lab = re.match(r"^.\s*\(([^)]*)\)", body)
                 cur_block = [lab.group(1) if lab else body[1:20].strip(), body]
                 summary.append(cur_block)
             elif cur_block is not None:
                 cur_block[1] += "\n" + body
-            else:  # ❍ 없이 문단으로 쓴 요지(서면 스킬 원고, 2026-11-19)
+            else:
                 cur_block = ["요지", body]
                 summary.append(cur_block)
             continue
         if cur_sec is None:
             continue
         cur_sec[2] += "\n" + body
-        # 절 맨 앞의 요지 표(| 행위 | 행위자 | 죄명 | 판단 |)도 그 절의 결론으로 본다(2026-10-02,
-        # 사안 검토를 '요지 표 먼저, 설명 뒤'로 쓰면서 끝의 (소결)을 없앤 구성)
         if body.startswith("|"):
             if not re.match(r"^\|[\s\-:|]+$", body):
                 conclusions[cur_sec[0]] = conclusions.get(cur_sec[0], "") + "\n" + body
             continue
-        if body.startswith("❍"):
-            in_concl = body.startswith("❍ (소결)") or body.startswith("❍(소결)")
+        if LEAD.match(body):
+            in_concl = bool(re.match(r"^. ?\(소결\)", body))
         if in_concl:
             conclusions[cur_sec[0]] = conclusions.get(cur_sec[0], "") + "\n" + body
     close_sec()
@@ -209,8 +165,6 @@ def cmd_extract(args):
     for no, txt in conclusions.items():
         print("- %s 소결: %s" % (no, ", ".join(terms_in(txt, extra)) or "없음"))
 
-    # 빠진 곳 후보: 소결이 있는 절(사안 검토)마다, 라벨이 절 제목에 들어 있는 요지 블록과
-    # 어느 절에도 대응하지 않는 공통 블록(공통·범죄명 라벨)을 합쳐 비교한다.
     print("\n## 빠진 곳 후보 (기계 대조, 판단은 직접)")
     def mapped(title):
         hit = []
@@ -234,7 +188,6 @@ def cmd_extract(args):
                 print("- %s %s의 '%s' → 대응 요지 블록(%s)에 없음" % (no, title, t, ", ".join(labs + common) or "없음"))
         cterms = terms_in(conclusions[no], extra)
         for t in sterms:
-            # 소결이 '행사죄'처럼 뭉뚱그려 쓴 경우는 행사 항목을 다룬 것으로 본다
             if t not in cterms and not (t.endswith("행사") and "행사" in conclusions[no]):
                 flagged = True
                 print("- %s %s의 '%s' → 그 절 소결에 없음" % (no, title, t))
@@ -249,8 +202,6 @@ def cmd_extract(args):
 
 
 def table_check(path):
-    """표 파일 하나를 본다. (통과 여부, 사유, 표 블록). 2026-11-19: 표 블록(기록 줄 제외)을 돌려주어,
-    원고 해시를 기록할 때 표 해시를 함께 남기고 저장할 때 표가 바뀌지 않았는지 본다(gate_common.find_record)."""
     if not os.path.exists(path):
         return False, "workspace/%s 가 없다." % os.path.basename(path), ""
     text = read_text(path)
@@ -283,7 +234,6 @@ def table_check(path):
 
 
 def table_verdict(case_dir):
-    """사건의 요지 대조 표 중 하나라도 통과하면 통과(원고를 특정할 수 없는 한글 생성 명령용)."""
     files = table_files(case_dir, BASE)
     if not files:
         return False, "workspace/%s 가 없다." % CHECK_FILE, ""
@@ -362,7 +312,7 @@ def cmd_write(data=None):
 def cmd_bash(data=None):
     data = load_hook_input(data)
     cmd = (data.get("tool_input") or {}).get("command", "") or ""
-    if not HWPX_GEN.search(cmd):  # 한글·워드 파일 생성 명령(네 게이트 공통 목록, 2026-10-22)
+    if not HWPX_GEN.search(cmd):
         return
     toks = re.findall(r'"([^"]+)"|\'([^\']+)\'|(\S+)', cmd)
     args = [a or b or c for a, b, c in toks]
@@ -373,7 +323,6 @@ def cmd_bash(data=None):
             if cd and os.path.isdir(cd):
                 check_text(cd, read_text(md), "한글 파일 생성 원고(" + os.path.basename(md) + ")")
         return
-    # 원고 인자가 없으면 명령에 적힌 사건 output 경로로 사건을 찾는다(실제 있는 사건 폴더만)
     root = os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd()
     names = set(re.findall(r"cases[\\/]+([^\\/\"'\s]+)[\\/]+output[\\/]", cmd))
     for name in names:

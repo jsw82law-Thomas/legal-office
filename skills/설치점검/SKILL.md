@@ -28,7 +28,7 @@ py --version
   - notebooklm-py: NotebookLM을 보조로 쓸 때만 (선택, 0.8.0 이상)
   - winotify: 완료 알림용 (선택 — 없어도 PowerShell 폴백 동작)
 - 미설치 시 안내: `py -m pip install lxml pymupdf Pillow numpy python-docx winotify` (NotebookLM을 쓰려면 `"notebooklm-py[headless,browser]"` 추가)
-- **Windows 한국어 OCR 확인 (필수, 2026-10-22)**: `powershell -NoProfile -Command "[Windows.Media.Ocr.OcrEngine,Windows.Foundation,ContentType=WindowsRuntime] | Out-Null; [Windows.Media.Ocr.OcrEngine]::AvailableRecognizerLanguages | % LanguageTag"` 결과에 `ko`가 있어야 한다. 없으면 Windows 설정 → 시간 및 언어 → 언어 → 한국어 → 언어 옵션에서 '광학 문자 인식(OCR)'을 설치하도록 안내
+- **Windows 한국어 OCR 확인 (필수)**: `powershell -NoProfile -Command "[Windows.Media.Ocr.OcrEngine,Windows.Foundation,ContentType=WindowsRuntime] | Out-Null; [Windows.Media.Ocr.OcrEngine]::AvailableRecognizerLanguages | % LanguageTag"` 결과에 `ko`가 있어야 한다. 없으면 Windows 설정 → 시간 및 언어 → 언어 → 한국어 → 언어 옵션에서 '광학 문자 인식(OCR)'을 설치하도록 안내
 
 ### 2. Node.js / npx
 ```
@@ -46,7 +46,7 @@ npx --version
 
 플러그인 설치 직후라면 MCP 서버는 **Claude Code 재시작 후** 로드된다. 도구가 안 보이면 재시작을 먼저 안내한다.
 
-### 4. NotebookLM 로그인 (선택 — 2026-10-22부터 보조 수단. 사용자가 원할 때만)
+### 4. NotebookLM 로그인 (선택 — 보조 수단. 사용자가 원할 때만)
 스토리지 파일 존재 확인: `%USERPROFILE%\.notebooklm\profiles\default\storage_state.json`
 
 없으면 로그인 절차 안내:

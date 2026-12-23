@@ -1,23 +1,9 @@
-# -*- coding: utf-8 -*-
-"""PreToolUse 훅: 만든 파일을 사용자에게 전달(SendUserFile)하거나 게시(Artifact)하기 직전에 문체 규칙을 검사한다.
-
-이유(2026-11-19): 옛 Stop 훅은 답변이 끝날 때마다 드라이브 전체에서 새 hwpx를 찾아 검사하였다. 검사는
-파일을 확정할 때 한 번이면 충분하다. 그래서 파일을 확정해 넘기는
-전달 도구 호출 직전에만 검사한다.
-
-- 대상: hwpx·md·txt·html(stylecheck.check_file). 작업 폴더(cwd)의 드라이브가 공통 규칙 적용 드라이브
-  (~\\.claude\\rules_sync\\config.json에서 on)일 때만 검사한다.
-- 위반이 있으면 도구 호출을 거부하고 위반 목록을 돌려준다. 파일을 정정해 저장한 뒤 다시 전달한다.
-- 거부했던 파일을 내용 그대로(같은 해시) 다시 전달하면 거부하지 않고 사용자 화면에 경고만 남긴다.
-  사용자가 작성한 원본이나 증거 사본처럼 정정할 수 없는 파일 때문에 전달이 막히지 않게 하기 위해서다.
-- 기록: 거부한 위반은 record.py(저장소 `_config/문체검사_기록/<PC 이름>.md`)에 답변 검사 기록과 함께 남긴다.
-"""
 import hashlib, json, os, re, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from stylecheck import check_file, SUPPORTED  # noqa: E402
-import record  # noqa: E402
+from stylecheck import check_file, SUPPORTED
+import record
 
 RULES_HOME = os.path.join(os.path.expanduser('~'), '.claude', 'rules_sync')
 STATE = os.path.join(RULES_HOME, 'stylecheck_state')
@@ -34,7 +20,7 @@ def rules_active(drive):
 
 def norm(p, cwd):
     p = str(p).strip()
-    m = re.match(r'^/([a-zA-Z])/(.*)$', p)  # Git Bash 경로(/e/...)
+    m = re.match(r'^/([a-zA-Z])/(.*)$', p)
     if m:
         p = m.group(1).upper() + ':/' + m.group(2)
     if not os.path.isabs(p):

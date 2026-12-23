@@ -1,12 +1,3 @@
-# -*- coding: utf-8 -*-
-"""MCP 패키지 새 버전 확인 (2026-10-22).
-
-.mcp.json에 적힌 korean-law-mcp·kordoc·@playwright/mcp 버전과 설치된 notebooklm-py 버전을 npm·PyPI의 최신과
-비교한다. session_start.py가 하루 한 번 부르고(5초 예산, 오프라인이면 건너뜀), 새 버전이 있으면 첫 답변에
-알리도록 지시문을 돌려준다. 올리는 것은 사용자 승인 뒤 .mcp.json을 고쳐 커밋한다.
-
-    py check_mcp_versions.py [--force]    # --force: 오늘 이미 확인했어도 다시
-"""
 import json
 import os
 import re
@@ -17,7 +8,7 @@ import time
 import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from gate_common import project_root, setup_io  # noqa: E402
+from gate_common import project_root, setup_io
 
 setup_io()
 
@@ -26,7 +17,6 @@ NPM = {"korean-law": "korean-law-mcp", "kordoc": "kordoc", "playwright": "@playw
 
 
 def pinned_versions(root):
-    """서버 이름 → (패키지, 고정 버전 또는 None)"""
     out = {}
     try:
         cfg = json.load(open(os.path.join(root, ".mcp.json"), encoding="utf-8"))
@@ -46,7 +36,6 @@ def _fetch_json(url, timeout):
 
 
 def latest_versions(pkgs, timeout=4.0):
-    """npm·PyPI 최신 버전. 실패한 것은 None."""
     result = {}
 
     def npm(pkg):
@@ -104,12 +93,11 @@ def build_report(root, timeout=4.0):
     elif nb_cur:
         lines.append("notebooklm-py %s %s" % (nb_cur, "최신" if nb_lat else "(최신 확인 불가)"))
     if all(v is None for v in latest.values()):
-        return None, []  # 오프라인
+        return None, []
     return "; ".join(lines), newer
 
 
 def daily_report(timeout=4.0, force=False):
-    """오늘 처음 부르면 확인 결과 문장을, 이미 확인했으면 None을 돌려준다."""
     today = time.strftime("%Y-%m-%d")
     cache = {}
     try:
@@ -128,8 +116,8 @@ def daily_report(timeout=4.0, force=False):
         pass
     msg = "[MCP 버전 확인(하루 1회)] " + report + "."
     if newer:
-        msg += (" 새 버전이 있는 패키지는 첫 답변에서 사용자에게 올릴지 묻는다. 승인하면 .mcp.json의 버전을 고쳐"
-                "(notebooklm-py는 pip) 커밋·푸시한다. 묻지 않고 올리지 않는다.")
+        todo = " 새 버전이 있다고 사용자에게 알린다. 버전은 플러그인 업데이트로 맞추므로 직접 올리지 않는다."
+        msg += todo
     else:
         msg += " 모두 최신이므로 사용자에게 알릴 것이 없다."
     return msg

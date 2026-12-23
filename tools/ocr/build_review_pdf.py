@@ -1,15 +1,13 @@
-# 표·사진 쪽 확인용 PDF. 사용: py build_review_pdf.py <원본 PDF> <판정 json> <출력 PDF> <권 이름> <기록 시작쪽>
 import json, sys
-sys.stdout.reconfigure(encoding="utf-8")  # 하위 프로세스로 불릴 때 cp949로 한글·기호를 못 찍는 일 방지
+sys.stdout.reconfigure(encoding="utf-8")
 import pymupdf
 
 src_path, res_path, out_path, vol, start = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4], int(sys.argv[5])
 FONT = "C:/Windows/Fonts/malgun.ttf"
 res = json.load(open(res_path, encoding="utf-8"))
-GROUPS = [("표", "", "표(문서 종류 미분류)"), ("사진", "", "사진"), ("사진", "112 신고처리표", "사진(112 신고처리표)"),
-          ("표", "112 신고처리표", "112 신고사건처리표"), ("표", "민원 처리카드", "민원 처리카드"),
-          ("표", "신분 서류", "신분 서류(주민등록표·가족관계증명서 등)"), ("표", "해시·정보 목록", "해시값·정보 목록"),
-          ("읽기 실패", "", "읽기 실패(OCR이 글자를 읽지 못한 쪽, 원본으로 직접 확인)")]
+TAGS = sorted({(r["class"], r["tag"]) for r in res if r["tag"]})
+GROUPS = ([("표", "", "표(문서 종류 미분류)"), ("사진", "", "사진")] + [(c, t, f"{c}({t})") for c, t in TAGS]
+          + [("읽기 실패", "", "읽기 실패(OCR이 글자를 읽지 못한 쪽, 원본으로 직접 확인)")])
 groups = [(title, [r["pdf_page"] for r in res if r["class"] == c and r["tag"] == t]) for c, t, title in GROUPS]
 groups = [(t, ps) for t, ps in groups if ps]
 
@@ -31,7 +29,7 @@ def text_page(lines):
 
 
 def wrap(pages, per=14):
-    nums = [str(n + start - 1) for n in pages]  # 기록 쪽(대략)
+    nums = [str(n + start - 1) for n in pages]
     return [", ".join(nums[i:i + per]) for i in range(0, len(nums), per)]
 
 
@@ -57,7 +55,6 @@ for title, ps in groups:
             first = out.page_count
         pg.insert_font(fontname="mg", fontfile=FONT)
         label = f"PDF {n}쪽 / 기록 약 {n + start - 1}쪽 / {title}"
-        # 원본 쪽에 회전값이 있으면 보이는 화면 기준 왼쪽 위에 오도록 좌표를 되돌린다
         m = pg.derotation_matrix
         r = pymupdf.Rect(8, 8, 8 + 9 * len(label), 26) * m
         pg.draw_rect(r, color=(1, 0, 0), fill=(1, 1, 0.85), width=0.8)

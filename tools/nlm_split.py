@@ -1,26 +1,3 @@
-# -*- coding: utf-8 -*-
-"""
-NotebookLM에 올릴 PDF를 150쪽 안팎으로 나누는 도구 (2026-10-22).
-
-이유: 스캔 PDF를 통째로 올리면 NotebookLM이 앞쪽 약 200쪽만 보관했다. Google 도움말은
-쪽 수 한도가 없다고 하지만 실제로는 끊기므로, 여유를 두어 150쪽 안팎으로 나눠 올린다.
-
-동작
-  - 조각 수를 ceil(전체 쪽 ÷ --size)로 정하고 조각 크기를 고르게 맞춘다(조각은 --size 쪽을 넘지 않는다).
-    예: 602쪽, --size 150 → 5조각(121·121·120·120·120쪽).
-  - 조각이 190MB를 넘으면 그 조각을 반으로 다시 나눈다(공식 업로드 한도 200MB).
-  - 이름에 원래 쪽 범위를 넣는다. 원본 이름에 '(1~602쪽)' 같은 기록 쪽 범위가 있고 그 쪽수가 PDF 쪽수와
-    같으면 기록 쪽 번호를, --start 를 주면 그 번호부터, 둘 다 아니면 PDF 쪽 번호를 쓴다.
-    예: 자료(1~602쪽).pdf → 자료-1(1~121쪽).pdf, 자료-2(122~242쪽).pdf …
-  - 원본은 고치지 않는다. 나눈 파일과 manifest.json 을 --out 폴더(scratchpad)에 만든다.
-    manifest.json 은 MCP 도구 nlm_add_manifest 가 읽어 차례로 올리고, 올린 결과(source_id·쪽수 확인)를
-    다시 적는다.
-
-사용
-  py nlm_split.py <PDF 또는 폴더> --out <scratchpad 하위 폴더> [--size 150] [--start 기록 시작쪽]
-  폴더를 주면 그 안의 PDF를 이름순으로 모두 나눠 manifest.json 하나에 담는다(--start 는 쓸 수 없다).
-"""
-
 import argparse
 import io
 import json
@@ -34,16 +11,14 @@ sys.stderr = io.TextIOWrapper(sys.stderr.buffer, encoding="utf-8")
 
 try:
     import pymupdf
-except ImportError:  # 구버전 PyMuPDF
+except ImportError:
     import fitz as pymupdf
 
 MAX_BYTES = 190 * 1024 * 1024
-# '(1~602쪽)'·'(1~602)'·'(1~602, 표지없음)'처럼 괄호 첫머리의 쪽 범위. 뒤의 메모는 이름에서 함께 뺀다
 RANGE = re.compile(r"\(\s*(\d+)\s*[~\-]\s*(\d+)\s*(?:쪽)?\s*(?:[,，][^)]*)?\)")
 
 
 def numbering(path, pages, start):
-    """(첫 쪽 번호, 번호 종류, 경고) — 번호 종류는 record(기록 쪽) 또는 pdf(PDF 쪽)."""
     if start is not None:
         return start, "record", None
     m = RANGE.search(os.path.basename(path))
@@ -67,7 +42,7 @@ def ranges(pages, size):
     out, s = [], 0
     for i in range(n):
         k = q + (1 if i < r else 0)
-        out.append((s, s + k - 1))  # 0부터 센 PDF 쪽, 양끝 포함
+        out.append((s, s + k - 1))
         s += k
     return out
 
@@ -90,7 +65,7 @@ def split_one(path, out_dir, size, start):
     while todo:
         a, b = todo.pop(0)
         la, lb = first + a, first + b
-        name = "%s(%d~%d쪽).pdf" % (base, la, lb)  # 번호는 아래에서 다시 붙인다
+        name = "%s(%d~%d쪽).pdf" % (base, la, lb)
         tmp = os.path.join(out_dir, "_tmp_" + name)
         nbytes = write_part(src, a, b, tmp)
         if nbytes > MAX_BYTES and b > a:

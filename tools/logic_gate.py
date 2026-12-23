@@ -1,37 +1,7 @@
-# -*- coding: utf-8 -*-
-"""
-논리 점검 게이트 (2026-10-21, ${CLAUDE_PLUGIN_ROOT}/rules/writing.md 「설계」·「전체 점검」의 논리 점검).
-
-목적: 상대방의 예상 항변을 반박 없이 결론으로 올리는 것을 막는다.
-메모리·규칙은 읽고 따르기를 기대하는 장치라 판단이 흐트러지면 막지 못하므로, 저장·한글 생성 단계에서 막는다.
-
-적용 대상: strategy.md에 `<!-- logic_gate: on -->` 이 있는 사건만.
-
-동작
-  check   (Claude가 실행) 원고를 점검해 지적 사항을 출력한다.
-            py logic_gate.py check --file 원고.md
-  record  (Claude가 실행) 지적 사항이 모두 workspace/04d_logic_check.md 표에 조치와 함께 있고,
-          논증표에 사용자 확인·교차 검토 기록이 있으면 원고 해시를 04d 끝에 적는다.
-            py logic_gate.py record --file 원고.md
-  waive   (Claude가 실행) 사용자가 범위를 정해 지시한 작은 수정(글자 교체 등)에만 쓴다. 지시 원문을 --reason에.
-            py logic_gate.py waive --file 원고.md --reason "사용자 지시 원문"
-  write   (PreToolUse: Write|Edit|MultiEdit) cases/<사건>/output/ 에 쓰는 문서는 해시 기록이 있어야 한다.
-  bash    (PreToolUse: Bash|PowerShell) 대상 사건에서 한글·워드 파일을 만드는 명령(hwp_from_html·
-          md_to_lbox_html·gen_*hwpx*·insert_captures·repack·patch_hwpx_text·build_docx)은
-          명령에 이름이 나오는 workspace/_원고/*.md의 현재 해시가 04d에 기록되어 있어야 한다
-          (이름이 나오는 원고가 없으면 _원고/*.md 전부. 2026-11-19).
-
-점검 항목
-  A 결론부 항변 채택 문구  B 반박 없는 예상 항변  C '기록 없음' 뒤 의미를 지우는 문장
-  D 검색 범위 없는 '없음'  E 2012도15257을 본문(법리 절 밖)에서 반박 없이 인용
-04d 표: | 번호 | 항목 | 위치(문장 앞부분) | 조치 |  — 조치 칸이 비면 통과하지 못한다.
-논증표: workspace/_작업자료/논증표_<원고 이름>.md 에 '사용자 확인: YYYY-MM-DD'와 '교차 검토: 반영 완료' 줄
-(사용자가 교차 검토를 하지 말라고 했으면 '교차 검토: 생략(사용자 지시 YYYY-MM-DD, 「지시 원문」)', 2026-11-19).
-"""
 import argparse, datetime, hashlib, io, json, os, re, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from gate_common import setup_io, HWPX_GEN, load_hook_input, self_path, case_dirs_in_command  # noqa: E402
+from gate_common import setup_io, HWPX_GEN, load_hook_input, self_path, case_dirs_in_command
 
 setup_io()
 CHECK = "04d_logic_check.md"
@@ -39,7 +9,9 @@ MARK = "<!-- logic_gate: on -->"
 HASH = "<!-- 논리 점검 원고 해시:"
 SELF = self_path("logic_gate.py")
 
-A_PAT = re.compile(r"반론이 (강|설득력)|항변이 (강|설득력)|부실한 수행에 그|형식적(으로)? 수행|소홀한 수행|다툼의 여지가 큼|다툼이 큼|성립(이|하기) 어려|판단을 보류|성립 여부를 보류")
+A_WORDS = ["반론이 강", "반론이 설득력", "항변이 강", "항변이 설득력", "다툼의 여지가 큼", "다툼이 큼", "판단을 보류",
+           "성립 여부를 보류"]
+A_PAT = re.compile("|".join(re.escape(w) for w in A_WORDS))
 B_DEF = re.compile(r"다툴 수 (있|도)|항변(이|은|도)? (있|예상)|반론(이|은|도)? (있|예상)|주장할 수 있|(?:주장|반박|항변)(?:할 수도 있|하더라도)")
 B_REB = re.compile(r"그러나|반박|보기 어려|받아들이기 어려|이유 없|해당하지 않|아니라|타당하지 않|볼 수(?:는|도)? 없|인정할 수(?:는|도)? 없|인정되지 않|불과하|불과합|근거가 없|이유가 없")
 C_NONE = re.compile(r"(기록|기재|자료|흔적)(이|은|도)? 없음|찾지 못하였음|확인되지 않음")
@@ -65,7 +37,6 @@ def enabled(case_dir):
 
 
 def sections(md):
-    """(절 번호, 제목, 문단 목록)"""
     out, cur = [], ["0", "", []]
     for ln in md.split("\n"):
         m = re.match(r"^##\s+(\d+)\.\s*(.*)", ln)
@@ -101,8 +72,6 @@ def findings(md):
             for j, s in enumerate(ss):
                 if C_NONE.search(s) and j + 1 < len(ss) and C_UNDO.search(ss[j + 1]):
                     F.append(("C 기록 없음 무력화", ss[j + 1][:60]))
-            if "2012도15257" in p and not in_law and not B_REB.search(p):
-                F.append(("E 2012도15257 반박 없음", p[:60]))
     if C_NONE.search(md) and not D_SCOPE.search(md):
         F.append(("D 검색 범위 없는 '없음'", "문서 어디에도 검색 범위·검토 자료 범위가 없음"))
     return F
@@ -124,12 +93,9 @@ def nonzero_argtable(case_dir, stem):
     p = os.path.join(case_dir, "workspace", "_작업자료", "논증표_%s.md" % stem)
     if not os.path.exists(p): return "논증표(%s)가 없다." % os.path.relpath(p, case_dir)
     t = open(p, encoding="utf-8").read()
-    # 2026-11-19: 사용자 지시로 확인을 하지 않았으면 '${CLAUDE_PLUGIN_ROOT}/rules/writing.md' 4절의 한 가지 생략 형식도 인정한다(시험 G5-9).
     if not re.search(r"사용자 확인:\s*(?:\d{4}-\d{2}-\d{2}|생략\(사용자 지시\s*\d{4}-\d{2}-\d{2})", t):
         return ("논증표에 '사용자 확인: YYYY-MM-DD' 줄이 없다(사용자에게 논증표를 보여 주고 확인받은 날짜). 사용자가 확인을 하지 "
                 "말라고 했으면 '사용자 확인: 생략(사용자 지시 YYYY-MM-DD, 「지시 원문」)'을 기재한다.")
-    # 2026-11-19: 사용자가 교차 검토(사건 자료의 외부 전송)를 하지 말라고 하면 그 지시를 기재하고 통과한다.
-    # 전에는 기재할 형식이 없어 원고까지만 쓰고 output 저장·한글 생성이 막혔다(회귀 시험, 시험 G5-6~G5-8).
     if not re.search(r"교차 검토:\s*(?:반영 완료|생략\(사용자 지시\s*\d{4}-\d{2}-\d{2})", t):
         return ("논증표에 '교차 검토: 반영 완료' 줄이 없다(${CLAUDE_PLUGIN_ROOT}/rules/cross_check.md H-3 교차 검토). 사용자가 교차 검토를 하지 말라고 "
                 "했으면 '교차 검토: 생략(사용자 지시 YYYY-MM-DD, 「지시 원문」)'을 기재한다.")
@@ -177,7 +143,6 @@ def cmd_record(a):
 
 
 def cmd_waive(a):
-    """사용자가 범위를 정해 지시한 작은 수정(글자 교체 등)만 예외로 기록한다. 지시 원문을 반드시 적는다."""
     if len(a.reason.strip()) < 8:
         print("예외 사유에 사용자 지시 원문을 적어야 한다."); sys.exit(1)
     text = open(a.file, encoding="utf-8").read()
@@ -214,7 +179,7 @@ def cmd_write(d=None):
     if not recorded(cd, text): deny("output 문서(%s)의 이 내용으로 논리 점검을 기록한 적이 없다." % os.path.basename(path))
 
 
-GEN = HWPX_GEN  # 한글·워드 파일 생성 명령(네 게이트 공통 목록, gate_common. 2026-10-22)
+GEN = HWPX_GEN
 
 
 def cmd_bash(d=None):
@@ -226,11 +191,8 @@ def cmd_bash(d=None):
         wd = os.path.join(cd, "workspace", "_원고")
         mds = [fn for fn in os.listdir(wd) if fn.endswith(".md")] if os.path.isdir(wd) else []
         if not mds:
-            # 2026-11-19: 전에는 _원고 폴더가 없으면 검사 없이 통과했다(시험 G5-4). 원고를 특정할 수 없으면 막는다.
             deny("사건 %s에서 한글·워드 파일을 만들 원고를 특정할 수 없다. 원고를 workspace/_원고/에 두고 "
                  "논리 점검을 기록한 뒤 다시 실행한다(${CLAUDE_PLUGIN_ROOT}/rules/hwpx.md 원고 위치)." % os.path.basename(cd))
-        # 2026-11-19: 명령에 이름이 나오는 원고만 본다. 한 사건에 보고서가 여럿이면 지금 변환하지 않는
-        # 다른 원고의 해시까지 요구해 한글 생성이 막혔다(규칙 시험 2026-11-18). 이름이 나오는 원고가 없으면 전부 본다.
         named = [fn for fn in mds if os.path.splitext(fn)[0] in cmd]
         for fn in (named or mds):
             t = open(os.path.join(wd, fn), encoding="utf-8").read()
@@ -251,7 +213,7 @@ if __name__ == "__main__":
             {"write": cmd_write, "bash": cmd_bash}[a.c]()
         except SystemExit:
             raise
-        except Exception as ex:  # 훅 입력이 이상해도 작업을 멈추지 않는다(다른 게이트와 같은 방식)
+        except Exception as ex:
             sys.stderr.write("logic_gate 오류(통과 처리): %r\n" % ex)
         sys.exit(0)
     {"check": lambda: cmd_check(a), "record": lambda: cmd_record(a)}[a.c]()

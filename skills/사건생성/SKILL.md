@@ -20,7 +20,7 @@ allowed-tools: Read, Write, Glob, Bash, AskUserQuestion
 - 같은 이름의 폴더가 `cases\`에 이미 있으면 중단하고 알린다.
 - 민사/형사 구분을 확인한다.
 
-### 2단계: 폴더 생성과 자료 등록 (2026-10-22 개편 — NotebookLM 연결형 폐지)
+### 2단계: 폴더 생성과 자료 등록
 1. structure.md의 기본형 구조대로 폴더 생성:
    - 민사: `input\우리측`, `input\상대방`, `input\증거`, `input\참고자료`, `templates`, `output`
    - 형사: `input\우리측`, `input\상대방`, `input\증거\검사측`, `input\증거\변호인측`, `input\참고자료`, `templates`, `output`

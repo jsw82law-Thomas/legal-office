@@ -57,7 +57,7 @@ from gate_common import (setup_io, HWPX_GEN, load_hook_input, hook_session_id,  
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "stylecheck"))
 from rules import (DOC_NOUN, DOC_SUBJ, ACT_VERB, EVENT_NOUN, EV_ADV as _EV_ADV, EVENT_OBJ,  # noqa: E402
                    EVENT_SUBJ, MOVE_DOC as _MOVE_DOC, MOVE_RX, ATTACH_RX, WRITE_RX, STAMP_RX,
-                   ABBR_DEF, ABBR_FIXED, ABBR_SUFFIX_RX, QUOTES as _QUOTES, PREVIEW_RX)
+                   ABBR_DEF, ABBR_FIXED, ABBR_SUFFIX_RX, QUOTES as _QUOTES, PREVIEW_RX, MANNER_RX)
 
 setup_io()
 
@@ -310,6 +310,18 @@ def preview_hits(text):
     return hits
 
 
+def manner_hits(text):
+    """사물 주어·비유·분열문·예상 반박 문구(${CLAUDE_PLUGIN_ROOT}/rules/wording.md 가.·나.). 경고만 하고 기록은 거부하지 않는다."""
+    hits = []
+    for line in text.splitlines():
+        if line.lstrip().startswith(">"):
+            continue
+        quoted = [m.span() for m in _QUOTES.finditer(line)]
+        for name, rx in MANNER_RX:
+            for m in rx.finditer(line):
+                if not any(a <= m.start() < b for a, b in quoted):
+                    hits.append((name, line[max(0, m.start() - 30):m.end() + 20].strip()))
+    return hits
 
 
 def abbrev_hits(text):
@@ -399,6 +411,12 @@ def cmd_measure(args):
               "표·목록 앞 문장이 아니면 삭제하고 내용을 바로 쓴다, ${CLAUDE_PLUGIN_ROOT}/rules/wording.md 나.·게이트 9 삭제 대상 ⑦):" % len(pv_hits))
         for frag, ctx in pv_hits:
             print("  - '%s': …%s…" % (frag, ctx))
+    mn_hits = manner_hits(prose_of(text))
+    if mn_hits:
+        print("[문장 방식 경고] 사물 주어·비유·분열문·예상 반박 문구 %d곳(기록은 거부하지 않음. 자주 쓰인 표현만 찾으므로 "
+              "0건이어도 문단마다 직접 읽는다, ${CLAUDE_PLUGIN_ROOT}/rules/wording.md 가.·나.):" % len(mn_hits))
+        for name, ctx in mn_hits:
+            print("  - %s: …%s…" % (name, ctx))
     if (hits or ev_hits or ab_hits or mv_hits or vb_hits) and args.before and not args.lint_ok:
         if vb_hits:
             sys.stderr.write("기록 거부(법률 어휘): 문서에 쓰인 내용은 '…라고 기재되어 있음'·'기재하였음'으로, 도장·직인은 "
@@ -438,6 +456,7 @@ def cmd_measure(args):
            "result": os.path.join(sdir, f"{stem}.{stamp}.json").replace("\\", "/"),
            "doc_subject_hits": len(hits), "event_noun_hits": len(ev_hits), "abbrev_hits": len(ab_hits),
            "move_attach_hits": len(mv_hits), "vocab_hits": len(vb_hits), "preview_hits": len(pv_hits),
+           "manner_hits": len(mn_hits),
            "lint_ok": args.lint_ok or ""}
     with open(os.path.join(case_dir, "workspace", LOG_NAME), "a", encoding="utf-8") as f:
         f.write(json.dumps(rec, ensure_ascii=False) + "\n")

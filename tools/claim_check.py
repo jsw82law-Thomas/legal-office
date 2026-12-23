@@ -60,6 +60,8 @@ JUDGMENT = re.compile(r"이유(?:가|도)? 없|수(?:는|도|가)? 없|근거(?:
                       r"|(?:완성|성립|산입|인정|해당|타당|부합|일치|맞)(?:되|하)?지(?:는|도)? ?않|넘지 않")
 TAIL = re.compile(r"\s*[(\[][^()\[\]]*[)\]]\s*\.?$")
 SAID = re.compile(r"(?:주장|항변|반박)(?:합니다|하였습니다|하고 있습니다|함|하였음|할 수도 있습니다)$")
+# 「가사 ~라고 원고가 주장하더라도」는 상대방의 주장이므로 떼어 내고, 뒤에 이어지는 우리 쪽 재반박만 단정 문장으로 검사한다.
+SUPPOSE = re.compile(r"^가사 .{0,300}?(?:주장|항변|반박)하더라도,?\s*")
 CASELAW = re.compile(r"대법원|판시|원심|그 사안|이 판결")
 FACT = re.compile(r"\d|호증|첨부")
 SPOKE = re.compile(r"(?:진술|증언|자백|시인)(?:하였|했|하고 있|합니다|함)|(?:답|말)하였습니다")
@@ -99,7 +101,7 @@ def ident(s):
 
 def kinds(s, lead=False):
     q = QUOTE.sub("“”", s).rstrip(". ")
-    q = TAIL.sub("", q).rstrip(". ")
+    q = SUPPOSE.sub("", TAIL.sub("", q).rstrip(". "))
     if SAID.search(q) or CASELAW.search(q):
         return []
     k = [k for k, rx in PATTERNS if rx.search(JUDGMENT.sub("", q + "."))]

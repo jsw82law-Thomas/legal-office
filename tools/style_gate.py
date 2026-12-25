@@ -14,7 +14,7 @@ from gate_common import (setup_io, HWPX_GEN, load_hook_input, hook_session_id,
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "stylecheck"))
 from rules import (DOC_NOUN, DOC_SUBJ, ACT_VERB, EVENT_NOUN, EV_ADV as _EV_ADV, EVENT_OBJ,
                    EVENT_SUBJ, MOVE_DOC as _MOVE_DOC, MOVE_RX, ATTACH_RX, WRITE_RX, STAMP_RX,
-                   ABBR_DEF, QUOTES as _QUOTES, PREVIEW_RX, MANNER_RX, FILING_RX, FILING_NAME_RX,
+                   ABBR_DEF, QUOTES as _QUOTES, PREVIEW_RX, MANNER_RX, FILING_RX, FILING_NAME_RX, TITLE_RX, TITLE_OK_RX, SUBJECT_RX,
                                FILING_TO_RX, ROLE_NAME_RX)
 
 setup_io()
@@ -236,11 +236,30 @@ def is_filing(text, path=""):
 
 
 def manner_hits(text, filing=False):
-    hits = []
+    hits, cited = [], set()
     for line in text.splitlines():
         if line.lstrip().startswith(">"):
             continue
         quoted = [m.span() for m in _QUOTES.finditer(line)]
+        body = not line.lstrip().startswith(("|", "#"))
+        plain = re.sub(r"\([^()]*\)", "", _QUOTES.sub("◇", line))
+        if body and plain.count("므로") > 1:
+            hits.append(("한 문단의 「~므로」 %d회" % plain.count("므로"), line.strip()[:60]))
+        if filing and line.startswith("#"):
+            title = re.sub(r"^#+\s*(?:\S+\.\s*)?", "", line).strip()
+            if TITLE_RX.search(title) and not TITLE_OK_RX.search(title):
+                hits.append(("긴 수식어 제목", title))
+        if filing and body:
+            last = None
+            for s in re.split(r"(?<=다\.)\s+", plain):
+                m = SUBJECT_RX.match(s)
+                if m and m.group(1) == last:
+                    hits.append(("주어 되풀이", s[:60]))
+                last = m.group(1) if m else None
+            for q in re.findall(r"“([^”]{8,})”", line):
+                if q in cited:
+                    hits.append(("같은 인용 되풀이", q[:60]))
+                cited.add(q)
         for name, rx in MANNER_RX + (FILING_RX if filing else []):
             for m in rx.finditer(line):
                 if not any(a <= m.start() < b for a, b in quoted):

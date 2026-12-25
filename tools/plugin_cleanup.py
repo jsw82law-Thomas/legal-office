@@ -25,8 +25,8 @@ SPANS = [
     re.compile(r"(스캔 쪽 텍스트는 )([^`\r\n]{0,40})(`evidence-ocr`)"),
     re.compile(r"(\| 서면 작성 작업 시 \([^)\r\n]*\) \| `rules/writing\.md`)([^|\r\n]*?)(, `rules/writing_rules\.md`)"),
     re.compile(r"(\| `rules/angles\.md` \|)((?:\r?\n\|[^\r\n]*`rules/(?:cross_check|notebooklm)\.md` \|)*)(\r?\n\|)"),
-    re.compile(r'("~하지 않았음"으로 쓰지 않는다\.)((?:\r?\n- \*\*제출 서면의 표시 방식[^\r\n]*)?)(\r?\n- \*\*구분\*\*)'),
-    re.compile(r'(~로 보입니다\(추론\)"처럼 근거를 문장 안에 넣는다)((?:\(제출 서면은[^)\r\n]*\)[^)\r\n]*\))?)(\.)'),
+    re.compile(r'("~하지 않았음"으로 쓰지 않는다)((?:\([^)\r\n]*\))?\.(?:\r?\n- \*\*제출 서면의 표시 방식[^\r\n]*)?)(\r?\n- \*\*구분\*\*)'),
+    re.compile(r"(- \*\*계산값·추론\*\*:)([^\r\n]*)()"),
 ]
 
 

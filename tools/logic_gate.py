@@ -12,8 +12,9 @@ SELF = self_path("logic_gate.py")
 A_WORDS = ["반론이 강", "반론이 설득력", "항변이 강", "항변이 설득력", "다툼의 여지가 큼", "다툼이 큼", "판단을 보류",
            "성립 여부를 보류"]
 A_PAT = re.compile("|".join(re.escape(w) for w in A_WORDS))
-B_DEF = re.compile(r"다툴 수 (있|도)|항변(이|은|도)? (있|예상)|반론(이|은|도)? (있|예상)|주장할 수 있|(?:주장|반박|항변)(?:할 수도 있|하더라도)")
-B_REB = re.compile(r"그러나|반박|보기 어려|받아들이기 어려|이유 없|해당하지 않|아니라|타당하지 않|볼 수(?:는|도)? 없|인정할 수(?:는|도)? 없|인정되지 않|불과하|불과합|근거가 없|이유가 없")
+B_DEF = re.compile(r"다툴 수 (있|도)|항변(이|은|도)? (있|예상)|반론(이|은|도)? (있|예상)|주장할 수 있|(?:주장|반박|항변)(?:할 수도 있|하더라도)|가사 [^.\n]{0,300}?[라다]고 하더라도")
+B_REB = re.compile(r"그러나|반박|보기 어려|받아들이기 어려|이유 없|해당하지 않|아니라|타당하지 않|볼 수(?:는|도)? 없|인정할 수(?:는|도)? 없|인정되지 않|불과하|불과합|근거가 없|이유가 없|의무가 없|증명되지 않|부당")
+B_WHY = re.compile(r"므로|[은는한된던] 이상,")
 C_NONE = re.compile(r"(기록|기재|자료|흔적)(이|은|도)? 없음|찾지 못하였음|확인되지 않음")
 C_UNDO = re.compile(r"^(다만|그러나)?[^.]{0,40}(단정할 수 (는 )?없|단정하기 어렵|알 수 없|확인할 수 없)")
 D_SCOPE = re.compile(r"검색 범위|검토 자료 범위|자료 범위|찾은 자료")
@@ -66,8 +67,10 @@ def findings(md):
                     if A_PAT.search(s): F.append(("A 결론부 항변 채택", s[:60]))
             if B_DEF.search(p):
                 nxt = paras[i + 1] if i + 1 < len(paras) else ""
-                tail = p[B_DEF.search(p).end():]
-                if not (B_REB.search(tail) or B_REB.search(nxt[:200])):
+                m = B_DEF.search(p)
+                tail = p[m.end():]
+                why = m.group(0).startswith("가사") and B_WHY.search(tail)
+                if not (why or B_REB.search(tail) or B_REB.search(nxt[:200])):
                     F.append(("B 반박 없는 항변", p[:60]))
             for j, s in enumerate(ss):
                 if C_NONE.search(s) and j + 1 < len(ss) and C_UNDO.search(ss[j + 1]):

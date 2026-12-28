@@ -1,0 +1,328 @@
+import argparse
+import datetime
+import glob
+import io
+import json
+import os
+import re
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from gate_common import setup_io, HWPX_GEN, load_hook_input, self_path, project_root, case_dirs_in_command
+
+setup_io()
+
+SELF = self_path("nlm_gate.py")
+ROOT = project_root()
+
+AUDIT = "01_evidence_audit.md"
+LOG = "_nlm_query_log.jsonl"
+ASK_TOOLS = ("nlm_ask", "nlm_ask_detailed")
+
+BYPASS = re.compile(
+    r"NotebookLMClient|get_fulltext|from\s+notebooklm\s+import|import\s+notebooklm"
+    r"|storage_state\.json|googleusercontent\.com/notebooklm|\.sources\.(list|get)\(",
+    re.IGNORECASE)
+AUTH_OK = re.compile(r"-m\s+notebooklm\s+(login|auth)\b", re.IGNORECASE)
+
+
+def deny(reason):
+    print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse",
+                                             "permissionDecision": "deny",
+                                             "permissionDecisionReason": reason}},
+                     ensure_ascii=False))
+
+
+BYPASS_MSG = (
+    "[NLM 질의 게이트] notebooklm 라이브러리를 직접 호출해 소스 전문·이미지를 내려받는 것은 금지되어 있다. "
+    "전문 덤프에는 NLM이 실제로 색인한 내용이 다 들어 있지 않아, 이것으로 질의를 "
+    "대신하면 자료를 빠뜨리고 'NLM이 모른다'는 틀린 단정을 하게 된다. 사실관계는 MCP 도구 nlm_ask·"
+    "nlm_ask_detailed·nlm_followup 으로 조회하고, 원본 대조는 nlm_find_in_source(텍스트)와 "
+    "nlm_get_source_page_image(스캔·캡처 쪽 이미지)로 한다. 두 도구는 같은 소스를 먼저 질의한 뒤에 열린다. "
+    "인증 유지(`py -m notebooklm login`)만 예외다. 정말 필요하면 사용자에게 이유를 말하고 승인을 받는다.")
+
+
+def case_dir_of(path):
+    norm = os.path.abspath(path).replace("\\", "/")
+    m = re.search(r"^(.*/cases/[^/]+)/", norm, re.IGNORECASE)
+    return m.group(1) if m else None
+
+
+def notebook(case_dir):
+    p = os.path.join(case_dir, "notebook.json")
+    if not os.path.exists(p):
+        return None
+    try:
+        return json.load(open(p, encoding="utf-8"))
+    except Exception:
+        return None
+
+
+def case_of_notebook(nb_id):
+    for p in glob.glob(os.path.join(ROOT, "cases", "*", "notebook.json")):
+        try:
+            if json.load(open(p, encoding="utf-8")).get("notebook_id") == nb_id:
+                return os.path.dirname(p)
+        except Exception:
+            pass
+    return None
+
+
+def queried_sources(case_dir):
+    p = os.path.join(case_dir, "workspace", LOG)
+    ids = set()
+    if not os.path.exists(p):
+        return ids
+    for ln in open(p, encoding="utf-8"):
+        try:
+            r = json.loads(ln)
+        except Exception:
+            continue
+        if r.get("tool") in ASK_TOOLS and r.get("ok"):
+            for s in (r.get("source_ids") or "").split(","):
+                if s.strip():
+                    ids.add(s.strip())
+    return ids
+
+
+def audit_rows(case_dir):
+    p = os.path.join(case_dir, "workspace", AUDIT)
+    if not os.path.exists(p):
+        return None
+    sep = re.compile(r"^\s*\|[\s\-:|]+\|\s*$")
+    count, in_audit = 0, False
+    for ln in open(p, encoding="utf-8").read().splitlines():
+        s = ln.strip()
+        if not s.startswith("|"):
+            in_audit = False
+            continue
+        if sep.match(ln):
+            continue
+        cells = [c.strip() for c in s.strip("|").split("|")]
+        if "파일명" in cells:
+            in_audit = True
+            continue
+        if in_audit and any(cells):
+            count += 1
+    return count
+
+
+def sources(case_dir):
+    p = os.path.join(case_dir, "sources.json")
+    if not os.path.exists(p):
+        return None
+    try:
+        return json.load(open(p, encoding="utf-8")).get("sources") or []
+    except Exception:
+        return []
+
+
+CLIENT = re.compile(r"의뢰인")
+CLIENT_HEAD = "| 의뢰인 진술 |"
+
+
+def client_table_ok(case_dir):
+    p = os.path.join(case_dir, "workspace", AUDIT)
+    if not os.path.exists(p):
+        return False
+    on, sep = False, re.compile(r"^\s*\|[\s\-:|]+\|\s*$")
+    for ln in open(p, encoding="utf-8").read().splitlines():
+        s = ln.strip()
+        if s.startswith(CLIENT_HEAD):
+            on = True
+            continue
+        if not s.startswith("|"):
+            on = False
+            continue
+        if on and not sep.match(s) and any(c.strip() for c in s.strip("|").split("|")):
+            return True
+    return False
+
+
+def local_verdict(case_dir, srcs):
+    why = []
+    if not srcs:
+        why.append("sources.json에 등록된 자료가 없다")
+    pending = [s.get("id", "?") for s in srcs if s.get("status") != "완료"]
+    if pending:
+        why.append("텍스트를 아직 만들지 않은 자료 %d개(예: %s)" % (len(pending), ", ".join(pending[:3])))
+    rows = audit_rows(case_dir)
+    if rows is None:
+        why.append("workspace/%s(증거 전수 점검, 게이트 2)가 없다" % AUDIT)
+    elif rows < len(srcs):
+        why.append("증거 전수 점검표 행 수 %d < 자료 수 %d" % (rows, len(srcs)))
+    client = [s.get("id", "?") for s in srcs if CLIENT.search("%s %s" % (s.get("title") or "", s.get("path") or ""))]
+    if client and rows is not None and not client_table_ok(case_dir):
+        why.append("의뢰인 진술 자료(%s)가 있는데 workspace/%s에 의뢰인 진술 대조표가 없다. 진술을 한 문장씩 나누어 "
+                   "날짜·금액·횟수·사람·행위를 자료와 대조한 표(%s 대조 자료 | 결과 |)를 둔다(게이트 2 제6항)"
+                   % (", ".join(client[:3]), AUDIT, CLIENT_HEAD))
+    return (not why), "; ".join(why)
+
+
+def verdict(case_dir):
+    srcs = sources(case_dir)
+    if srcs is not None:
+        return local_verdict(case_dir, srcs)
+    nb = notebook(case_dir)
+    if not nb:
+        return True, ""
+    return False, "옛 NLM 연결 사건이다(sources.json 없음, notebook.json만 있음)"
+    need = int(nb.get("source_count") or 0)
+    why = []
+    rows = audit_rows(case_dir)
+    if rows is None:
+        why.append("workspace/%s(증거 전수 점검, 게이트 2)가 없다" % AUDIT)
+    elif rows < need:
+        why.append("증거 전수 점검표 행 수 %d < 소스 수 %d" % (rows, need))
+    qs = queried_sources(case_dir)
+    valid = set(nb.get("source_ids") or [])
+    if valid:
+        qs &= valid
+        missing = sorted(valid - qs)
+        if missing:
+            why.append("아직 질의하지 않은 소스 ID %d개(예: %s)" % (len(missing), ", ".join(missing[:3])))
+    else:
+        why.append("notebook.json에 source_ids 목록이 없다(nlm_list_sources로 채울 것)")
+    q = len(qs)
+    if q < need:
+        why.append("source_ids를 지정한 nlm_ask 질의로 확인한 소스 %d개 < 소스 수 %d개" % (q, need))
+    return (not why), "; ".join(why)
+
+
+GATED = re.compile(r"/workspace/(?:[^/]+/)*(03_outline[^/]*|04[^/]*)$|/output/", re.IGNORECASE)
+
+
+def gate_msg(why, case_dir=None):
+    if case_dir and sources(case_dir) is not None:
+        return ("[자료 확인 게이트] 개요·서면을 쓰기 전에 사건 자료를 모두 확인해야 한다. " + why +
+                ". ① `py " + self_path("preprocess.py") + " <사건 폴더>`로 자료마다 텍스트를 만들고"
+                "(--status 로 상태 확인), ② 자료마다 텍스트를 읽어 workspace/" + AUDIT + " 표(| 파일명 | 자료 유형 | "
+                "이 서면 용도 | 미사용이면 사유 | 수치 요약 |, ${CLAUDE_PLUGIN_ROOT}/rules/writing.md 게이트 2)를 자료 수만큼 채운 뒤 진행한다. "
+                "상태 확인: `py " + SELF + " check --case <사건 폴더>`.")
+    if case_dir and notebook(case_dir):
+        return ("[자료 확인 게이트] " + why + ". 개요·서면을 쓰기 전에 원본을 sources.json에 등록해 기본형으로 옮긴다"
+                "(${CLAUDE_PLUGIN_ROOT}/rules/structure.md '옛 NLM 연결 사건'). `py " + self_path("preprocess.py") + " <사건 폴더> --add <파일|폴더>`로 "
+                "이번 문서에 필요한 자료부터 등록할 수 있고, 등록하지 않은 자료의 범위는 workspace/" + AUDIT + " 머리에 기재한다.")
+    return ("[NLM 질의 게이트] NLM 연결 사건의 개요·서면을 쓰기 전에 노트북 질의를 먼저 해야 한다. " + why +
+            ". ${CLAUDE_PLUGIN_ROOT}/rules/writing.md 자료 확인 원칙에 따라 ① 소스마다 source_ids를 지정해 nlm_ask 로 내용을 확인하고"
+            "(반복 상세화), ② 그 결과로 workspace/" + AUDIT + " 표(| 파일명 | 자료 유형 | 이 서면 용도 | 미사용이면 사유 | 수치 요약 |)를 "
+            "소스 수만큼 채운 뒤 진행한다. 상태 확인: `py " + SELF + " check --case <사건 폴더>`.")
+
+
+def cmd_bash(data=None):
+    data = load_hook_input(data)
+    cmd = (data.get("tool_input") or {}).get("command", "") or ""
+    if BYPASS.search(cmd) and not AUTH_OK.search(cmd):
+        deny(BYPASS_MSG)
+        return
+    if HWPX_GEN.search(cmd):
+        for cd in sorted(case_dirs_in_command(cmd, data.get("cwd") or "")):
+            ok, why = verdict(cd)
+            if not ok:
+                deny(gate_msg(why, cd))
+                return
+
+
+def cmd_write(data=None):
+    data = load_hook_input(data)
+    ti = data.get("tool_input") or {}
+    path = (ti.get("file_path") or "").replace("\\", "/")
+    content = (ti.get("content") or "") + (ti.get("new_string") or "")
+    for e in ti.get("edits") or []:
+        content += e.get("new_string") or ""
+    is_code = re.search(r"\.(py|pyw|js|mjs|ts|ps1|sh|bat|cmd|ipynb)$", path, re.I)
+    if is_code and BYPASS.search(content) and not re.search(r"/(?:notebooklm-mcp|servers/notebooklm)/", path) \
+            and not path.endswith("/tools/nlm_gate.py"):
+        deny(BYPASS_MSG)
+        return
+    if not GATED.search(path):
+        return
+    case_dir = case_dir_of(path)
+    if not case_dir:
+        return
+    ok, why = verdict(case_dir)
+    if not ok:
+        deny(gate_msg(why, case_dir))
+
+
+SOURCE_MSG = (
+    "[NLM 질의 게이트] 원문 열람 도구(%s)는 같은 소스를 먼저 nlm_ask·nlm_ask_detailed 로 질의한 뒤에만 "
+    "쓴다. 이 소스(%s)는 아직 source_ids 를 지정한 질의 기록이 없다. 먼저 이 소스를 지정해 질의하고, "
+    "그 답의 숫자·문언을 검증할 때 원문을 연다(${CLAUDE_PLUGIN_ROOT}/rules/writing.md 원본 대조 원칙).")
+
+
+def cmd_source(data=None):
+    data = load_hook_input(data)
+    tool = (data.get("tool_name") or "").split("__")[-1]
+    ti = data.get("tool_input") or {}
+    nb_id, src = ti.get("notebook_id"), (ti.get("source_id") or "").strip()
+    if not nb_id or not src:
+        return
+    case_dir = case_of_notebook(nb_id)
+    if not case_dir:
+        return
+    if src not in queried_sources(case_dir):
+        deny(SOURCE_MSG % (tool, src))
+
+
+def cmd_log(data=None):
+    data = load_hook_input(data)
+    tool = (data.get("tool_name") or "").split("__")[-1]
+    ti = data.get("tool_input") or {}
+    nb_id = ti.get("notebook_id")
+    if not nb_id:
+        return
+    case_dir = case_of_notebook(nb_id)
+    if not case_dir:
+        return
+    resp = data.get("tool_response")
+    text = json.dumps(resp, ensure_ascii=False) if not isinstance(resp, str) else resp
+    ok = bool(text) and not re.search(r'"error"|Authentication expired|rate limit|Traceback', text[:400], re.I)
+    if re.search(r'answer\\*"\s*:\s*\\*"\\*"', text):
+        ok = False
+    rec = {"ts": datetime.datetime.now().isoformat(timespec="seconds"), "tool": tool,
+           "source_ids": ti.get("source_ids") or ti.get("source_id") or "",
+           "question": (ti.get("question") or ti.get("keyword") or "")[:300], "ok": ok}
+    os.makedirs(os.path.join(case_dir, "workspace"), exist_ok=True)
+    with open(os.path.join(case_dir, "workspace", LOG), "a", encoding="utf-8") as f:
+        f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+
+
+def cmd_check(args):
+    case_dir = os.path.abspath(args.case)
+    ok, why = verdict(case_dir)
+    srcs = sources(case_dir)
+    if srcs is not None:
+        print("자료 직접 확인형: 자료 %d개 / 텍스트 완료 %d개 / 점검표 행: %s" % (
+            len(srcs), sum(s.get("status") == "완료" for s in srcs), audit_rows(case_dir)))
+        print("통과" if ok else "불통과: " + why)
+        sys.exit(0 if ok else 1)
+    nb = notebook(case_dir) or {}
+    qs = queried_sources(case_dir)
+    if nb.get("source_ids"):
+        qs &= set(nb["source_ids"])
+    print("소스 수:", nb.get("source_count"), "/ 질의로 확인한 소스:", len(qs),
+          "/ 점검표 행:", audit_rows(case_dir))
+    print("통과" if ok else "불통과: " + why)
+    sys.exit(0 if ok else 1)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    for c in ("bash", "write", "source", "log"):
+        sub.add_parser(c)
+    c = sub.add_parser("check")
+    c.add_argument("--case", required=True)
+    args = ap.parse_args()
+    try:
+        {"bash": cmd_bash, "write": cmd_write, "source": cmd_source,
+         "log": cmd_log}.get(args.cmd, lambda: cmd_check(args))()
+    except SystemExit:
+        raise
+    except Exception as e:
+        sys.stderr.write("nlm_gate error: %s\n" % e)
+
+
+if __name__ == "__main__":
+    main()
